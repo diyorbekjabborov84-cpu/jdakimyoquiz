@@ -7,6 +7,7 @@ import {
   replyPrivateNotParticipant,
 } from "../../shell/shell.js";
 import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
+import { getBotSettings } from "../../settings/botSettings.js";
 import { startQuizById } from "./quiz.js";
 import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
 
@@ -60,6 +61,7 @@ export async function handleStart(ctx: Context): Promise<void> {
   }
 
   if (shell.shell === "kurs") {
+    const settings = await getBotSettings();
     const trackMeta = getKursTrackMeta(shell.trackId);
     const greeting =
       shell.context === "private"
@@ -71,7 +73,7 @@ export async function handleStart(ctx: Context): Promise<void> {
         : shell.trackId === "k0_ch1"
         ? `🧪 <b>JDA Kimyo Quiz Boti («Kimyo 0 dan» kursi) faol!</b>`
         : `🧪 <b>JDA Kimyo Quiz Boti («${escapeHtml(trackMeta.title)}») faol!</b>`;
-    const menu = buildKursEntryPayload(shell.allowedTracks, greeting);
+    const menu = buildKursEntryPayload(shell.allowedTracks, greeting, settings);
     await ctx.reply(menu.text, {
       parse_mode: "HTML",
       reply_markup: menu.reply_markup,

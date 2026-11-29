@@ -137,6 +137,11 @@ function createMockFirestore() {
       const colMap = getCol(name);
       return {
         ...makeQuery(colMap),
+        add: async (data: any) => {
+          const autoId = `auto_${colMap.size + 1}`;
+          colMap.set(autoId, JSON.parse(JSON.stringify(data)));
+          return { id: autoId };
+        },
         doc: (docId: string) => ({
           get: async () => {
             const exists = colMap.has(docId);
@@ -491,15 +496,17 @@ async function runMultiCourseTests() {
     assert.ok(Buffer.byteLength(b.callback_data, "utf8") <= 64);
   }
 
-  // Callback orqali masala boshlash: m:k:lst -> m:k:itm -> m:k:run
+  // Callback orqali masala boshlash: m:k:lst -> m:k:itm (sahifa saqlanishi) -> m:k:run
   const ctxLstMasala = makeCtx({ chatId: dualUserId, chatType: "private", userId: dualUserId, callbackData: "m:k:lst:k0_ch1:masala:0", api });
   await handleMenuCallback(ctxLstMasala as any);
   const masalaBtn = ctxLstMasala.edits[0].other?.reply_markup?.inline_keyboard?.flat()[0];
-  assert.equal(masalaBtn.callback_data, "m:k:itm:KURS_M01");
+  assert.equal(masalaBtn.callback_data, "m:k:itm:KURS_M01:0");
 
-  const ctxItmMasala = makeCtx({ chatId: dualUserId, chatType: "private", userId: dualUserId, callbackData: "m:k:itm:KURS_M01", api });
+  const ctxItmMasala = makeCtx({ chatId: dualUserId, chatType: "private", userId: dualUserId, callbackData: "m:k:itm:KURS_M01:2", api });
   await handleMenuCallback(ctxItmMasala as any);
-  assert.ok(ctxItmMasala.edits[0].other?.reply_markup?.inline_keyboard?.flat().some((b: any) => b.callback_data === "m:k:run:KURS_M01"));
+  const itmBtns = ctxItmMasala.edits[0].other?.reply_markup?.inline_keyboard?.flat() || [];
+  assert.ok(itmBtns.some((b: any) => b.callback_data === "m:k:run:KURS_M01"));
+  assert.ok(itmBtns.some((b: any) => b.callback_data === "m:k:lst:k0_ch1:masala:2"));
 
   // Nazorat testini shaxsiyda yakunlash (67% o'tish chegarasi + natija tugmalari m:k:list:new)
   await startQuizById(makeCtx({ chatId: dualUserId, chatType: "private", userId: dualUserId, api }) as any, "KURS_N01");
@@ -557,11 +564,21 @@ async function runMultiCourseTests() {
   assert.equal(patchTrackSettings.data.settings.tracks.k0_ch2.questionTimeSeconds, 35);
   assert.equal(patchTrackSettings.data.settings.tracks.org_0.enabled, false);
 
-  // Disabled track guruhida test bloklanishi
+  // Disabled track guruhida test ham, /quiz menyusi ham bloklanishi
   const ctxOrgDisabled = makeCtx({ chatId: gOrg, chatType: "supergroup", userId: 1, api });
   await startQuizById(ctxOrgDisabled as any, "ORG0_D01");
   assert.equal(quizManager.isQuizActive(gOrg), false);
   assert.ok(ctxOrgDisabled.replies[0].text.includes("vaqtincha yopiq"));
+
+  const ctxOrgMenuDisabled = makeCtx({ chatId: gOrg, chatType: "supergroup", userId: 1, api });
+  await handleQuizCommand(ctxOrgMenuDisabled as any);
+  assert.ok(ctxOrgMenuDisabled.replies[0].text.includes("vaqtincha yopiq"));
+  assert.equal(ctxOrgMenuDisabled.replies[0].other?.reply_markup?.inline_keyboard?.length, 0);
+
+  const ctxOrgCbDisabled = makeCtx({ chatId: gOrg, chatType: "supergroup", userId: 1, callbackData: "m:k:trk:org_0", api });
+  await handleMenuCallback(ctxOrgCbDisabled as any);
+  assert.ok(ctxOrgCbDisabled.alerts[0]?.text?.includes("vaqtincha yopiq"));
+  assert.equal(ctxOrgCbDisabled.alerts[0]?.show_alert, true);
 
   // k0_ch2 da 35 soniyalik taymer ishlatilishi
   await startQuizById(makeCtx({ chatId: gCh2, chatType: "supergroup", userId: 1, api }) as any, "K02_D17");
@@ -593,6 +610,9 @@ async function runMultiCourseTests() {
   assert.equal(serialized.includes("javob"), false);
   assert.equal(serialized.includes("variantlar"), false);
   assert.equal(getKursTracksSummary().find((t) => t.trackId === "org_0")?.countsByType.masala, 1);
+
+  const auditSnap = await mockDb.collection(FIRESTORE_COLLECTIONS.AUDIT_LOGS).get();
+  assert.ok(auditSnap.docs.some((d: any) => d.data().action === "KURS_LESSONS_UPLOAD"));
 
   // GET /api/admin/groups?mode=kurs_k0_ch2 & trackCounts
   const groupsRes = await reqApi("GET", "/api/admin/groups?mode=kurs_k0_ch2");

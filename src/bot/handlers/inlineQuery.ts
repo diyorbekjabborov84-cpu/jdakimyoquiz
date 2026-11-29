@@ -2,6 +2,7 @@ import { Context } from "grammy";
 import { allQuizzes } from "../../quiz/questions.js";
 import { Quiz } from "../../quiz/types.js";
 import {
+  ALL_KURS_CONTENT_TYPES,
   getActiveKursLessons,
   getKursTrackMeta,
   LoadedKursLesson,
@@ -211,7 +212,8 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
       .sort((a, b) => {
         const orderDiff = getKursTrackMeta(a.trackId).order - getKursTrackMeta(b.trackId).order;
         if (orderDiff !== 0) return orderDiff;
-        if (a.tur !== b.tur) return a.tur.localeCompare(b.tur);
+        const turDiff = ALL_KURS_CONTENT_TYPES.indexOf(a.tur) - ALL_KURS_CONTENT_TYPES.indexOf(b.tur);
+        if (turDiff !== 0) return turDiff;
         return b.dars - a.dars;
       });
 

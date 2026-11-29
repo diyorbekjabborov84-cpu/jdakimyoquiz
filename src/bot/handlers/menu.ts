@@ -158,7 +158,7 @@ export function buildKursMenuPayload(
     keyboard.push([
       {
         text: label.length > 60 ? `${label.slice(0, 57)}...` : label,
-        callback_data: useLegacyCallbacks ? `m:k:d:${l.dars}` : `m:k:itm:${l.quizId}`,
+        callback_data: useLegacyCallbacks ? `m:k:d:${l.dars}` : `m:k:itm:${l.quizId}:${safePage}`,
       },
     ]);
   }
@@ -212,15 +212,29 @@ export function buildKursMenuPayload(
 
 export function buildKursEntryPayload(
   allowedTracks: KursTrackId[],
-  greetingPrefix = ""
+  greetingPrefix = "",
+  settings?: Awaited<ReturnType<typeof getBotSettings>>
 ): MenuMessagePayload {
   const safeTracks: KursTrackId[] = allowedTracks.length > 0 ? allowedTracks : ["k0_ch1"];
+  const enabledTracks = settings
+    ? safeTracks.filter((id) => getTrackEffectiveSettings(settings, id).enabled)
+    : safeTracks;
 
-  if (safeTracks.length > 1) {
-    return buildKursTracksHomePayload(safeTracks, greetingPrefix);
+  if (settings && enabledTracks.length === 0) {
+    const disabledTitle = getKursTrackMeta(safeTracks[0]).title;
+    return {
+      text: greetingPrefix
+        ? `${greetingPrefix}\n\n⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`
+        : `⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`,
+      reply_markup: { inline_keyboard: [] },
+    };
   }
 
-  const onlyTrack = safeTracks[0];
+  if (enabledTracks.length > 1) {
+    return buildKursTracksHomePayload(enabledTracks, greetingPrefix);
+  }
+
+  const onlyTrack = enabledTracks[0];
   if (trackExtraTypesCount(onlyTrack) > 0) {
     return buildKursTrackCategoriesPayload(onlyTrack, greetingPrefix, false);
   }
@@ -361,7 +375,8 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
     }
 
     if (data === "m:k:home" || data === "m:k:home:new") {
-      const payload = buildKursEntryPayload(shell.allowedTracks);
+      const settings = await getBotSettings();
+      const payload = buildKursEntryPayload(shell.allowedTracks, "", settings);
       if (shouldPreservePreviousMessage(ctx, data)) {
         await ctx.answerCallbackQuery().catch(() => {});
         await ctx.reply(payload.text, {
@@ -375,9 +390,10 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
     }
 
     if (data === "m:k:list:new" || data === "m:k:list") {
+      const settings = await getBotSettings();
       const preserveMessage = shouldPreservePreviousMessage(ctx, data);
       if (preserveMessage) {
-        const payload = buildKursEntryPayload(shell.allowedTracks);
+        const payload = buildKursEntryPayload(shell.allowedTracks, "", settings);
         await ctx.answerCallbackQuery().catch(() => {});
         await ctx.reply(payload.text, {
           parse_mode: "HTML",
@@ -386,13 +402,24 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         return;
       }
 
+      if (!getTrackEffectiveSettings(settings, shell.trackId).enabled) {
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(shell.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        });
+        return;
+      }
+
       // Menyu ichidagi eski "⬅️ Orqaga" (m:k:list) joriy trackning darslariga qaytadi
       const hasExtraCategories = trackExtraTypesCount(shell.trackId) > 0;
+      const enabledCount = shell.allowedTracks.filter(
+        (id) => getTrackEffectiveSettings(settings, id).enabled
+      ).length;
       const payload = buildKursMenuPayload(0, "", {
         trackId: shell.trackId,
         tur: "dars",
         hasBackToCategories: hasExtraCategories,
-        hasBackToTracks: !hasExtraCategories && shell.allowedTracks.length > 1,
+        hasBackToTracks: !hasExtraCategories && enabledCount > 1,
       });
       await editOrReplyMenu(ctx, payload);
       return;
@@ -407,8 +434,19 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         });
         return;
       }
+      const settings = await getBotSettings();
+      if (!getTrackEffectiveSettings(settings, trackIdRaw).enabled) {
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(trackIdRaw).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        });
+        return;
+      }
 
-      const hasBackToTracks = shell.allowedTracks.length > 1;
+      const enabledCount = shell.allowedTracks.filter(
+        (id) => getTrackEffectiveSettings(settings, id).enabled
+      ).length;
+      const hasBackToTracks = enabledCount > 1;
       const payload =
         trackExtraTypesCount(trackIdRaw) > 0
           ? buildKursTrackCategoriesPayload(trackIdRaw, "", hasBackToTracks)
@@ -438,13 +476,24 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         });
         return;
       }
+      const settings = await getBotSettings();
+      if (!getTrackEffectiveSettings(settings, trackRaw).enabled) {
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(trackRaw).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        });
+        return;
+      }
 
+      const enabledCount = shell.allowedTracks.filter(
+        (id) => getTrackEffectiveSettings(settings, id).enabled
+      ).length;
       const hasExtraCategories = trackExtraTypesCount(trackRaw) > 0;
       const payload = buildKursMenuPayload(page, "", {
         trackId: trackRaw,
         tur: turRaw,
         hasBackToCategories: hasExtraCategories,
-        hasBackToTracks: !hasExtraCategories && shell.allowedTracks.length > 1,
+        hasBackToTracks: !hasExtraCategories && enabledCount > 1,
       });
       await editOrReplyMenu(ctx, payload);
       return;
@@ -457,7 +506,9 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
     }
 
     if (data.startsWith("m:k:itm:")) {
-      const rawQuizId = data.slice("m:k:itm:".length);
+      const itmParts = data.slice("m:k:itm:".length).split(":");
+      const rawQuizId = itmParts[0];
+      const fromPage = Math.max(0, Number(itmParts[1] ?? 0) || 0);
       const parsed = parseKursQuizId(rawQuizId);
       const lesson = parsed ? getKursItemByQuizId(parsed.quizId) : undefined;
       if (!parsed || !lesson) {
@@ -476,7 +527,14 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       }
       const settings = await getBotSettings();
       const trackCfg = getTrackEffectiveSettings(settings, parsed.trackId);
-      const backCb = `m:k:lst:${parsed.trackId}:${parsed.tur}:0`;
+      if (!trackCfg.enabled) {
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(parsed.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        });
+        return;
+      }
+      const backCb = `m:k:lst:${parsed.trackId}:${parsed.tur}:${fromPage}`;
       const payload = buildKursItemConfirmPayload(lesson, trackCfg.questionTimeSeconds, backCb);
       if (!payload) {
         await ctx.answerCallbackQuery({
