@@ -172,7 +172,7 @@ async function runD1Tests() {
   assert.strictEqual(sentPolls[0].options.length, 4, "Poll 4 ta variantga ega bo'lishi kerak");
 
   // To'xtatish
-  await quizManager.stopQuiz(testChatId, mockApi, 999);
+  await quizManager.stopQuiz(testChatId, mockApi);
   try {
     const fs = await import("node:fs");
     if (fs.existsSync("./temp_d1_test_sessions.json")) {

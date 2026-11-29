@@ -227,7 +227,7 @@ async function runTarixTests() {
   assert.ok(msgs[0].includes("Savollar manbasi:"));
   assert.ok(!msgs[0].includes("Tarix fakulteti"), "Eski manba chiqmasligi kerak");
 
-  await quizManager.stopQuiz(testChatId, mockApi, 999);
+  await quizManager.stopQuiz(testChatId, mockApi);
   try {
     const fs = await import("node:fs");
     if (fs.existsSync("./temp_t_test_sessions.json")) {

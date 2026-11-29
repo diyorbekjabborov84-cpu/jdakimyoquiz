@@ -206,7 +206,7 @@ async function runD6Tests() {
   );
 
   // To'xtatish
-  await quizManager.stopQuiz(testChatId, mockApi, 999);
+  await quizManager.stopQuiz(testChatId, mockApi);
   try {
     const fs = await import("node:fs");
     if (fs.existsSync("./temp_d6_test_sessions.json")) {

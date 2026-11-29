@@ -116,7 +116,7 @@ export async function sendGroupWelcomeMessage(ctx: Context, chatId: number): Pro
     await ctx.api.sendMessage(chatId, kursText, {
       parse_mode: "HTML",
       reply_markup: {
-        inline_keyboard: [[{ text: "📚 Darslar ro‘yxati", callback_data: "m:k:list" }]],
+        inline_keyboard: [[{ text: "📚 Darslar ro‘yxati", callback_data: "m:k:list:new" }]],
       },
     });
     return;

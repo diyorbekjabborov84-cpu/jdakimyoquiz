@@ -10,6 +10,7 @@ import {
   handleQuizCommand,
   handleQuizByIdCommand,
   handleStopQuizCommand,
+  handleStopQuizCallback,
   startQuizById,
 } from "../src/bot/handlers/quiz.js";
 import { handleStart } from "../src/bot/handlers/start.js";
@@ -157,13 +158,13 @@ async function runMultiQuizTests() {
   assert.strictEqual(ctxQuizList.replies.length, 1);
   const quizListText = ctxQuizList.replies[0].text;
   assert.ok(
-    quizListText.includes("Testlar bo‘limlari"),
-    "Bo'limlar menyusi sarlavhasi bo'lishi kerak"
+    quizListText.includes("@jdaquizkod"),
+    "Guruhda /quiz @jdaquizkod kanaliga yo'naltirishi kerak"
   );
-  assert.ok(
-    ctxQuizList.replies[0].other?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
-      "m:a:sec:kk",
-    "Kolloid kimyo bo'limi tugmasi bo'lishi kerak"
+  assert.strictEqual(
+    ctxQuizList.replies[0].other?.reply_markup?.inline_keyboard?.[0]?.[0]?.text,
+    "📢 Test kodlari",
+    "Test kodlari URL tugmasi bo'lishi kerak"
   );
   console.log("✅ Test 2 muvaffaqiyatli o'tdi.\n");
 
@@ -181,10 +182,10 @@ async function runMultiQuizTests() {
   await startQuizById(ctxUnknown as any, "not_existing_quiz_id");
   assert.strictEqual(ctxUnknown.replies.length, 1);
   assert.ok(
-    ctxUnknown.replies[0].text.includes("Bunday IDga ega quiz topilmadi"),
+    ctxUnknown.replies[0].text.includes("Bunday test topilmadi"),
     "Noma'lum ID uchun xabar bo'lishi kerak"
   );
-  assert.ok(ctxUnknown.replies[0].text.includes("/quiz"));
+  assert.ok(ctxUnknown.replies[0].text.includes("@jdaquizkod"));
   console.log("✅ Test 3 muvaffaqiyatli o'tdi.\n");
 
   // ========================================================
@@ -276,20 +277,166 @@ async function runMultiQuizTests() {
   );
   assert.ok(groupStartMsg !== undefined, "Guruhda admin quizni boshlay olishi kerak");
 
-  // Shu guruhda yana boshqa quiz boshlashga urinish
-  const ctxGroupDuplicate = createMockContext({
+  // Shu guruhda oddiy foydalanuvchi boshqa quiz boshlashga urinsa bloklanishi kerak
+  const ctxGroupBlockedUser = createMockContext({
+    chatId: testGroupChatId,
+    chatType: "supergroup",
+    userId: 8882,
+    isAdmin: false,
+    api,
+  });
+  await startQuizById(ctxGroupBlockedUser as any, "amino_acids");
+  assert.strictEqual(ctxGroupBlockedUser.replies.length, 1);
+  assert.ok(
+    ctxGroupBlockedUser.replies[0].text.includes("test davom etmoqda"),
+    "Oddiy ishtirokchi uchun faol test paytida boshlash bloklanishi kerak"
+  );
+
+  // Admin ham aynan o'sha faol quizni takroran boshlay olmasligi kerak
+  const ctxGroupSameQuiz = createMockContext({
     chatId: testGroupChatId,
     chatType: "supergroup",
     userId: 8881,
     isAdmin: true,
     api,
   });
-  await startQuizById(ctxGroupDuplicate as any, "amino_acids");
-  assert.strictEqual(ctxGroupDuplicate.replies.length, 1);
+  await startQuizById(ctxGroupSameQuiz as any, "kimyo_asoslari");
+  assert.strictEqual(ctxGroupSameQuiz.replies.length, 1);
   assert.ok(
-    ctxGroupDuplicate.replies[0].text.includes("allaqachon faol quiz davom etmoqda"),
-    "Guruhda takroriy boshlash bloklanishi kerak"
+    ctxGroupSameQuiz.replies[0].text.includes("test davom etmoqda"),
+    "Aynan joriy faol quizni qayta boshlash bloklanishi kerak"
   );
+
+  // ========================================================
+  // TEST 6B: Guruhda test navbati (Queue) va /stop bilan tozalash
+  // ========================================================
+  console.log("Test 6B: Guruhda admin test navbati (Queue) va tozalash...");
+  const queueGroupChatId = -100777666555;
+  const ctxQueueAdmin1 = createMockContext({
+    chatId: queueGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxQueueAdmin1 as any, "kimyo_asoslari");
+  assert.strictEqual(quizManager.isQuizActive(queueGroupChatId), true);
+
+  // Admin boshqa testni navbatga qo'shishi kerak
+  const ctxQueueAdd = createMockContext({
+    chatId: queueGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxQueueAdd as any, "amino_acids");
+  assert.strictEqual(ctxQueueAdd.replies.length, 1);
+  assert.ok(
+    ctxQueueAdd.replies[0].text.includes("navbatga qo‘shildi: 1-o‘rin"),
+    "Admin faol test ustidan boshqa testni navbatga qo'sha olishi kerak"
+  );
+
+  // O'sha testni qayta yuborish duplicate xabarini berishi kerak
+  const ctxQueueDup = createMockContext({
+    chatId: queueGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxQueueDup as any, "amino_acids");
+  assert.ok(
+    ctxQueueDup.replies[0].text.includes("Bu test navbatda: 1-o‘rin"),
+    "Navbatdagi takroriy test o'rnini ko'rsatishi kerak"
+  );
+
+  // /stop joriy testni ham, navbatni ham tozalashi kerak
+  const ctxQueueStop = createMockContext({
+    chatId: queueGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await handleStopQuizCommand(ctxQueueStop as any);
+  assert.strictEqual(quizManager.isQuizActive(queueGroupChatId), false);
+
+  // /stop dan keyin amino_acids navbat emas, yangi faol sessiya sifatida boshlanishi kerak
+  const ctxAfterStopStart = createMockContext({
+    chatId: queueGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxAfterStopStart as any, "amino_acids");
+  assert.strictEqual(quizManager.isQuizActive(queueGroupChatId), true);
+  assert.strictEqual(quizManager.getSession(queueGroupChatId)?.quiz.id, "amino_acids");
+  await quizManager.stopQuiz(queueGroupChatId, api);
+
+  // ========================================================
+  // TEST 6C: stop_quiz_<sessionId> tugmasi callback tekshiruvi
+  // ========================================================
+  console.log("Test 6C: stop_quiz_<sessionId> inline tugma callback tekshiruvi...");
+  const stopCbGroupChatId = -100777666444;
+  const ctxStopCbStart = createMockContext({
+    chatId: stopCbGroupChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxStopCbStart as any, "kimyo_asoslari");
+  const activeStopSession = quizManager.getSession(stopCbGroupChatId);
+  assert.ok(activeStopSession, "Faol sessiya mavjud bo'lishi kerak");
+  const sid = activeStopSession.sessionId;
+
+  const makeStopCbCtx = (userId: number, isAdmin: boolean, cbSessionId: number) => {
+    const data = `stop_quiz_${cbSessionId}`;
+    const callbackAnswers: Array<{ text?: string; show_alert?: boolean }> = [];
+    const base = createMockContext({
+      chatId: stopCbGroupChatId,
+      chatType: "supergroup",
+      userId,
+      isAdmin,
+      match: data.match(/^stop_quiz_(.+)$/),
+      api,
+    });
+    return {
+      ...base,
+      callbackAnswers,
+      callbackQuery: { data, from: base.from },
+      answerCallbackQuery: async (opts?: { text?: string; show_alert?: boolean }) => {
+        callbackAnswers.push(opts || {});
+      },
+    };
+  };
+
+  // Oddiy a'zo to'xtata olmasligi kerak
+  const nonAdminStopCb = makeStopCbCtx(7777, false, sid);
+  await handleStopQuizCallback(nonAdminStopCb as any);
+  assert.strictEqual(nonAdminStopCb.callbackAnswers.length, 1);
+  assert.ok(nonAdminStopCb.callbackAnswers[0].text?.includes("faqat guruh admini"));
+  assert.strictEqual(nonAdminStopCb.callbackAnswers[0].show_alert, true);
+  assert.strictEqual(quizManager.isQuizActive(stopCbGroupChatId), true);
+
+  // Eski/noto'g'ri sessionId rad etilishi kerak
+  const staleStopCb = makeStopCbCtx(8881, true, sid + 999);
+  await handleStopQuizCallback(staleStopCb as any);
+  assert.ok(staleStopCb.callbackAnswers[0].text?.includes("endi faol emas"));
+  assert.strictEqual(quizManager.isQuizActive(stopCbGroupChatId), true);
+
+  // Admin to'g'ri sessionId bilan to'xtata olishi kerak
+  const validAdminStopCb = makeStopCbCtx(8881, true, sid);
+  await handleStopQuizCallback(validAdminStopCb as any);
+  assert.ok(validAdminStopCb.callbackAnswers[0].text?.includes("to‘xtatildi"));
+  assert.strictEqual(quizManager.isQuizActive(stopCbGroupChatId), false);
+
+  // To'xtatilgandan keyin qayta bosilsa faol emas xabari chiqishi kerak
+  const afterStopCb = makeStopCbCtx(8881, true, sid);
+  await handleStopQuizCallback(afterStopCb as any);
+  assert.ok(afterStopCb.callbackAnswers[0].text?.includes("endi faol emas"));
   console.log("✅ Test 6 muvaffaqiyatli o'tdi.\n");
 
   // ========================================================
@@ -323,9 +470,9 @@ async function runMultiQuizTests() {
   });
   await handleStopQuizCommand(ctxStopAdmin as any);
   const stopMsg = api.sentMessages.find(
-    (m) => m.chatId === testGroupChatId && m.text.includes("Quiz to'xtatildi")
+    (m) => m.chatId === testGroupChatId && m.text.includes("Test to‘xtatildi")
   );
-  assert.ok(stopMsg !== undefined, "Quiz to'xtatildi xabari yuborilishi kerak");
+  assert.ok(stopMsg !== undefined, "Test to‘xtatildi xabari yuborilishi kerak");
 
   // Yakuniy reyting natijasi yuborilmaganligini tekshiramiz!
   const hasFinishedMsg = api.sentMessages.some(

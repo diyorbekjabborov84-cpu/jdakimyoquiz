@@ -231,7 +231,7 @@ async function runSubscriptionTests() {
 
   await handleQuizCommand(ctxGroupMenu as any);
   assert.strictEqual(ctxGroupMenu.replies.length, 1);
-  assert.ok(ctxGroupMenu.replies[0].text.includes("Testlar bo‘limlari"));
+  assert.ok(ctxGroupMenu.replies[0].text.includes("@jdaquizkod"));
 
   await startQuizById(ctxGroupMenu as any, "amino_acids");
   const groupStartMsg = api.sentMessages.find(

@@ -157,8 +157,24 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       return;
     }
 
-    if (data === "m:k:list") {
-      await editOrReplyMenu(ctx, buildKursMenuPayload(0));
+    if (data === "m:k:list:new" || data === "m:k:list") {
+      const cbMsg = ctx.callbackQuery?.message as any;
+      const msgText = String(cbMsg?.text || cbMsg?.caption || "");
+      const preserveMessage =
+        data === "m:k:list:new" ||
+        msgText.includes("yakunlandi!") ||
+        msgText.includes("boshlandi!") ||
+        msgText.includes("guruhga qo‘shildi!");
+      const payload = buildKursMenuPayload(0);
+      if (preserveMessage) {
+        await ctx.answerCallbackQuery().catch(() => {});
+        await ctx.reply(payload.text, {
+          parse_mode: "HTML",
+          reply_markup: payload.reply_markup,
+        });
+      } else {
+        await editOrReplyMenu(ctx, payload);
+      }
       return;
     }
 

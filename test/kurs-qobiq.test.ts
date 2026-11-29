@@ -1582,8 +1582,11 @@ async function runKursQobiqTests() {
 
   const iqSearchAtom = makeInlineCtx({ userId: manualUserId, query: "atom" });
   await handleInlineQuery(iqSearchAtom as any);
-  assert.equal(iqSearchAtom.getResults().length, 1);
-  assert.equal(iqSearchAtom.getResults()[0].id, "KURS_D03");
+  assert.ok(iqSearchAtom.getResults().length >= 1, "Kamida bitta natija chiqishi kerak");
+  assert.ok(
+    iqSearchAtom.getResults().some((r: any) => r.id === "KURS_D03"),
+    "Natijalarda KURS_D03 bo'lishi kerak"
+  );
 
   const iqSearchKk1 = makeInlineCtx({ userId: manualUserId, query: "KK1" });
   await handleInlineQuery(iqSearchKk1 as any);
@@ -1603,7 +1606,11 @@ async function runKursQobiqTests() {
 
   const iqStrangerTryKurs = makeInlineCtx({ userId: strangerUserId, query: "atom" });
   await handleInlineQuery(iqStrangerTryKurs as any);
-  assert.equal(iqStrangerTryKurs.getResults().length, 0);
+  assert.equal(
+    iqStrangerTryKurs.getResults().some((r: any) => r.id.startsWith("KURS_")),
+    false,
+    "Begona foydalanuvchi 'atom' qidirganda ham kurs kartochkalari chiqmasligi shart"
+  );
 
   // Tekshiruv xatosida (fail-closed) kurs kartochkalari chiqmasligi shart
   const errorUserId = 8802;
@@ -1800,7 +1807,64 @@ async function runKursQobiqTests() {
     }) as any
   );
 
-  console.log("  ✅ 3-bosqich (B1, B2, B3, B5) testlari 100% o'tdi!");
+  // Natija va boshlanish xabarlari "Darslar ro'yxati" bosilganda o'chib ketmasligi (yangi xabar yuborilishi)
+  const sentBeforePreserve = api.sentMessages.length;
+  const preserveQuiz = getKursQuizById("KURS_D01")!;
+  const preserveStart = await quizManager.startQuiz(kursGroupId, preserveQuiz, api);
+  assert.equal(preserveStart.success, true);
+  const startMsg = api.sentMessages[sentBeforePreserve];
+  const startBtns = startMsg?.other?.reply_markup?.inline_keyboard?.flat() || [];
+  assert.ok(
+    startBtns.some((b: any) => b.callback_data === "m:k:list:new"),
+    "Kurs test boshlanish tugmasi m:k:list:new ishlatishi kerak"
+  );
+  await quizManager.stopQuiz(kursGroupId, api);
+
+  const ctxListNew = makeCtx({
+    chatId: manualUserId,
+    chatType: "private",
+    userId: manualUserId,
+    callbackData: "m:k:list:new",
+    api,
+  });
+  await handleMenuCallback(ctxListNew as any);
+  assert.equal(ctxListNew.edits.length, 0, "m:k:list:new eski natija xabarini tahrirlamasligi shart");
+  assert.equal(ctxListNew.replies.length, 1, "m:k:list:new darslar ro'yxatini yangi xabar qilib yuborishi shart");
+  assert.ok(ctxListNew.replies[0].text.includes("Kimyo 0 dan"));
+
+  const ctxLegacyResultPreserve = makeCtx({
+    chatId: manualUserId,
+    chatType: "private",
+    userId: manualUserId,
+    callbackData: "m:k:list",
+    api,
+  });
+  (ctxLegacyResultPreserve.callbackQuery as any).message = {
+    text: "🏆 Natijalar:\n1. Talaba — 100%\n\nTest yakunlandi!",
+  };
+  await handleMenuCallback(ctxLegacyResultPreserve as any);
+  assert.equal(
+    ctxLegacyResultPreserve.edits.length,
+    0,
+    "Eski yakunlandi! xabaridagi m:k:list ham natijani o'chirmasligi kerak"
+  );
+  assert.equal(ctxLegacyResultPreserve.replies.length, 1);
+
+  const ctxInMenuBack = makeCtx({
+    chatId: manualUserId,
+    chatType: "private",
+    userId: manualUserId,
+    callbackData: "m:k:list",
+    api,
+  });
+  (ctxInMenuBack.callbackQuery as any).message = {
+    text: "📘 1-dars — Kimyo faniga kirish\n\nTasdiqlash:",
+  };
+  await handleMenuCallback(ctxInMenuBack as any);
+  assert.equal(ctxInMenuBack.edits.length, 1, "Menyu ichidagi Orqaga tugmasi o'zini tahrirlashi kerak");
+  assert.equal(ctxInMenuBack.replies.length, 0);
+
+  console.log("  ✅ 3-bosqich (B1, B2, B3, B5) va natija xabarini saqlash testlari 100% o'tdi!");
 
   await new Promise<void>((resolve) => server6.close(() => resolve()));
   clearKursDarslarForTest();

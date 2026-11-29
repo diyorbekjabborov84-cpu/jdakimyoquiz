@@ -145,7 +145,7 @@ async function runQuizTests() {
   // Ikkinchi marta boshlashga urinish rad etilishi kerak
   const start2 = await qm.startQuiz(group1Id, sampleChemistryQuiz, mockApi);
   assert.strictEqual(start2.success, false, "Allaqachon faol quiz bo'lsa ikkinchisi boshlanmasligi kerak");
-  assert.ok(start2.message.includes("faol quiz davom etmoqda"));
+  assert.ok(start2.message.includes("test davom etmoqda"));
   console.log("✅ Test 3 muvaffaqiyatli o'tdi.\n");
 
   // TEST 4: Ikki alohida guruh bir vaqtda mustaqil quiz o'tkaza olishi
@@ -273,7 +273,7 @@ async function runQuizTests() {
   console.log("Test 9: /stopquiz bilan sessiyani to'xtatish...");
   await qm.stopQuiz(group1Id, mockApi);
   assert.strictEqual(qm.isQuizRunning(group1Id), false, "Quiz to'xtatilgan bo'lishi kerak");
-  assert.ok(mockApi.sentMessages.some((m) => m.text.includes("Quiz to'xtatildi")));
+  assert.ok(mockApi.sentMessages.some((m) => m.text.includes("Test to‘xtatildi")));
 
   // 2-guruh hali ham mustaqil ishlab turganini tekshirish
   assert.strictEqual(qm.isQuizRunning(group2Id), true, "2-guruhdagi quiz to'xtamasdan davom etishi kerak");

@@ -321,7 +321,7 @@ async function runKK1Tests() {
 
   // Yakuniy ikkita tugmani tekshirish
   const buttons = finalMsg.other?.reply_markup?.inline_keyboard?.flat() || [];
-  const kodlarBtn = buttons.find((b: any) => b.text === "📢 Quiz kodlari");
+  const kodlarBtn = buttons.find((b: any) => b.text === "📢 Test kodlari");
   const restartBtn = buttons.find((b: any) => b.text === "🔄 Qayta yechish");
 
   assert.ok(kodlarBtn, "📢 Quiz kodlari tugmasi mavjud bo'lishi kerak");
@@ -425,7 +425,7 @@ async function runKK1Tests() {
     "Ishtirokchisiz xabarda ham manba bo'lishi kerak"
   );
   const emptyButtons = emptyMsg.other?.reply_markup?.inline_keyboard?.flat() || [];
-  assert.ok(emptyButtons.some((b: any) => b.text === "📢 Quiz kodlari"));
+  assert.ok(emptyButtons.some((b: any) => b.text === "📢 Test kodlari"));
   assert.ok(emptyButtons.some((b: any) => b.text === "🔄 Qayta yechish"));
   console.log("✅ Test 10 muvaffaqiyatli o'tdi.");
 
@@ -488,7 +488,7 @@ async function runKK1Tests() {
 
   await handleRestartQuizCallback(activeRestartCtx as any);
   assert.ok(
-    activeRestartCtx.answeredCallbacks[0].text?.includes("allaqachon faol quiz davom etmoqda"),
+    activeRestartCtx.answeredCallbacks[0].text?.includes("test davom etmoqda"),
     "Faol quiz paytida qayta boshlash rad etilishi kerak"
   );
   assert.strictEqual(activeRestartCtx.answeredCallbacks[0].show_alert, true);

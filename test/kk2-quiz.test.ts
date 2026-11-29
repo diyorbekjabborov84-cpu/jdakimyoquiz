@@ -317,7 +317,7 @@ async function runKK2Tests() {
   await handleQuizByIdCommand(blockedCtx as any);
   assert.strictEqual(api.sentPolls.length, 0, "Yangi poll yuborilmasligi kerak");
   assert.strictEqual(api.sentMessages.length, 1, "Ogohlantirish xabari yuborilishi kerak");
-  assert.ok(api.sentMessages[0].text.includes("allaqachon faol quiz davom etmoqda"));
+  assert.ok(api.sentMessages[0].text.includes("test davom etmoqda"));
   console.log("✅ Test 7 muvaffaqiyatli o'tdi.");
 
   // -------------------------------------------------------------
@@ -335,7 +335,7 @@ async function runKK2Tests() {
 
   await handleStopQuizCommand(stopCtx as any);
   assert.ok(api.stoppedPolls.length >= 1, "Poll to'xtatilgan bo'lishi kerak");
-  assert.ok(api.sentMessages.some((m) => m.text.includes("Quiz to'xtatildi")));
+  assert.ok(api.sentMessages.some((m) => m.text.includes("Test to‘xtatildi")));
   assert.strictEqual(quizManager.isQuizRunning(groupChatId), false, "Quiz to'xtatilgan bo'lishi kerak");
   console.log("✅ Test 8 muvaffaqiyatli o'tdi.");
 
@@ -370,7 +370,7 @@ async function runKK2Tests() {
   const buttons = finalMsg.other?.reply_markup?.inline_keyboard;
   assert.ok(buttons, "Inline keyboard bo'lishi kerak");
   const buttonTexts = buttons.flat().map((b: any) => b.text);
-  assert.ok(buttonTexts.some((t: string) => t.includes("📢 Quiz kodlari")), "Kanal tugmasi bo'lishi kerak");
+  assert.ok(buttonTexts.some((t: string) => t.includes("📢 Test kodlari")), "Kanal tugmasi bo'lishi kerak");
   assert.ok(buttonTexts.some((t: string) => t.includes("🔄 Qayta yechish")), "Qayta yechish tugmasi bo'lishi kerak");
   console.log("✅ Test 9 muvaffaqiyatli o'tdi.");
 

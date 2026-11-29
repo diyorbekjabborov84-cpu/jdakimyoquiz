@@ -389,7 +389,7 @@ export class QuizManager {
           reply_markup: {
             inline_keyboard: [[
               /^KURS_D/i.test(quiz.id)
-                ? { text: "📚 Testlar", callback_data: "m:k:list" }
+                ? { text: "📚 Testlar", callback_data: "m:k:list:new" }
                 : { text: "📢 Test kodlari", url: "https://t.me/jdaquizkod" },
               { text: "🛑 To‘xtatish", callback_data: `stop_quiz_${sessionId}` },
             ]],
@@ -1152,7 +1152,7 @@ export class QuizManager {
             isKursQuiz
               ? {
                   text: "📚 Darslar ro‘yxati",
-                  callback_data: "m:k:list",
+                  callback_data: "m:k:list:new",
                 }
               : {
                   text: "📢 Test kodlari",

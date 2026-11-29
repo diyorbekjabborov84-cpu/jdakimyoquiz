@@ -804,7 +804,7 @@ async function runPhase2StorageTests() {
   // 4. Boshqa odam yangi quiz boshlashga uringanda bloklanishi kerak!
   const newStartRes = await reg3Manager.startQuiz(reg3ChatId, createSampleQuiz("another_quiz"), reg3Api);
   assert.strictEqual(newStartRes.success, false);
-  assert.ok(newStartRes.message.includes("yakunlanmoqda"), "Yangi quiz boshlash bloklanishi kerak");
+  assert.ok(newStartRes.message.includes("test davom etmoqda"), "Yangi quiz boshlash bloklanishi kerak");
 
   // 5. Server restart va recovery:
   failResultsDb = false; // DB tiklandi

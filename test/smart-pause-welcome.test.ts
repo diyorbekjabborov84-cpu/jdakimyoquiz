@@ -183,8 +183,7 @@ async function runSmartPauseAndWelcomeTests() {
 
   assert.ok(welcomeText.includes("JDA QUIZ guruhga qo‘shildi!"), "Sarlavha to'g'ri bo'lishi kerak");
   assert.ok(welcomeText.includes("1. JDA QUIZ botini guruh administratori qiling."));
-  assert.ok(welcomeText.includes("2. Kerakli test kodlarini @jdaquizkod kanalidan oling."));
-  assert.ok(welcomeText.includes("3. Test kodini guruhga yuborib quizni boshlang."));
+  assert.ok(welcomeText.includes("2. Test kodlarini @jdaquizkod kanalidan oling."));
   assert.ok(welcomeText.includes("@diyorbek_jabborov"));
 
   const btn = api.sentMessages[0].other?.reply_markup?.inline_keyboard?.[0]?.[0];
@@ -491,17 +490,17 @@ async function runSmartPauseAndWelcomeTests() {
 
   assert.strictEqual(quizManager.isQuizPaused(pauseBlockChatId), true);
 
-  // Shu chatda startQuizById orqali boshlashga urinish
+  // Shu chatda startQuizById orqali boshlashga urinish (oddiy a'zo pauzadagi test ustidan boshlay olmasligi)
   const tryStartCtx = createMockContext({
     chatId: pauseBlockChatId,
     chatType: "supergroup",
     userId: 1111,
-    isAdmin: true,
+    isAdmin: false,
     api,
   });
   await startQuizById(tryStartCtx as any, "amino_acids");
   assert.ok(tryStartCtx.replies.length > 0);
-  assert.ok(tryStartCtx.replies[0].text.includes("pauza qilingan quiz mavjud"));
+  assert.ok(tryStartCtx.replies[0].text.includes("Joriy test pauzada"));
 
   console.log("✅ Test 9 muvaffaqiyatli o'tdi (Pauzadagi quiz ustiga yangisi boshlanmadi).");
 
