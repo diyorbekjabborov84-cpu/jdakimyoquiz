@@ -319,7 +319,7 @@ export class QuizManager {
   ): Promise<{ success: boolean; message: string; queued?: boolean }> {
     if (this.chatLocks.has(chatId) || this.isQuizActive(chatId)) {
       const active = this.sessions.get(chatId);
-      if (canQueue && active && this.isQuizActive(chatId)) {
+      if (canQueue && active && active.status === "running" && !this.chatLocks.has(chatId)) {
         const queue = this.pendingQuizzes.get(chatId) ?? [];
         const existing = queue.findIndex((pending) => pending.id === quiz.id);
         if (existing >= 0) {

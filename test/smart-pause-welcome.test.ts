@@ -490,17 +490,27 @@ async function runSmartPauseAndWelcomeTests() {
 
   assert.strictEqual(quizManager.isQuizPaused(pauseBlockChatId), true);
 
-  // Shu chatda startQuizById orqali boshlashga urinish (oddiy a'zo pauzadagi test ustidan boshlay olmasligi)
+  // Shu chatda admin va oddiy a'zo startQuizById orqali pauzadagi test ustidan boshqa test boshlay olmasligi
   const tryStartCtx = createMockContext({
     chatId: pauseBlockChatId,
     chatType: "supergroup",
     userId: 1111,
-    isAdmin: false,
+    isAdmin: true,
     api,
   });
   await startQuizById(tryStartCtx as any, "amino_acids");
   assert.ok(tryStartCtx.replies.length > 0);
   assert.ok(tryStartCtx.replies[0].text.includes("Joriy test pauzada"));
+
+  const tryStartMemberCtx = createMockContext({
+    chatId: pauseBlockChatId,
+    chatType: "supergroup",
+    userId: 2222,
+    isAdmin: false,
+    api,
+  });
+  await startQuizById(tryStartMemberCtx as any, "amino_acids");
+  assert.ok(tryStartMemberCtx.replies[0].text.includes("Joriy test pauzada"));
 
   console.log("✅ Test 9 muvaffaqiyatli o'tdi (Pauzadagi quiz ustiga yangisi boshlanmadi).");
 

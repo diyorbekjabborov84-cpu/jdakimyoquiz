@@ -324,7 +324,7 @@ async function runKK1Tests() {
   const kodlarBtn = buttons.find((b: any) => b.text === "📢 Test kodlari");
   const restartBtn = buttons.find((b: any) => b.text === "🔄 Qayta yechish");
 
-  assert.ok(kodlarBtn, "📢 Quiz kodlari tugmasi mavjud bo'lishi kerak");
+  assert.ok(kodlarBtn, "📢 Test kodlari tugmasi mavjud bo'lishi kerak");
   assert.strictEqual(kodlarBtn.url, "https://t.me/jdaquizkod");
   assert.ok(restartBtn, "🔄 Qayta yechish tugmasi mavjud bo'lishi kerak");
   assert.strictEqual(restartBtn.callback_data, "restart_quiz_KK1_1");

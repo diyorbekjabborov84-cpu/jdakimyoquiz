@@ -437,6 +437,47 @@ async function runMultiQuizTests() {
   const afterStopCb = makeStopCbCtx(8881, true, sid);
   await handleStopQuizCallback(afterStopCb as any);
   assert.ok(afterStopCb.callbackAnswers[0].text?.includes("endi faol emas"));
+
+  // ========================================================
+  // TEST 6D: Joriy quiz finishQuiz bilan tugaganda navbatdagi test avtomatik boshlanishi
+  // ========================================================
+  console.log("Test 6D: finishQuiz tugagach navbatdagi test avtomatik boshlanishi...");
+  const queueAutoChatId = -100777666333;
+  const ctxAuto1 = createMockContext({
+    chatId: queueAutoChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxAuto1 as any, "kimyo_asoslari");
+  assert.strictEqual(quizManager.getSession(queueAutoChatId)?.quiz.id, "kimyo_asoslari");
+
+  const ctxAutoQueue = createMockContext({
+    chatId: queueAutoChatId,
+    chatType: "supergroup",
+    userId: 8881,
+    isAdmin: true,
+    api,
+  });
+  await startQuizById(ctxAutoQueue as any, "amino_acids");
+  assert.ok(ctxAutoQueue.replies[0].text.includes("navbatga qo‘shildi: 1-o‘rin"));
+
+  const msgsBeforeFinish = api.sentMessages.length;
+  await quizManager.finishQuiz(queueAutoChatId, api);
+
+  assert.strictEqual(quizManager.isQuizActive(queueAutoChatId), true, "Navbatdagi test avtomatik boshlanishi kerak");
+  assert.strictEqual(quizManager.getSession(queueAutoChatId)?.quiz.id, "amino_acids");
+  const autoMsgs = api.sentMessages.slice(msgsBeforeFinish).filter((m) => m.chatId === queueAutoChatId);
+  assert.ok(
+    autoMsgs.some((m) => m.text.includes("yakunlandi!")),
+    "Avvalgi test yakuniy xabari chiqishi kerak"
+  );
+  assert.ok(
+    autoMsgs.some((m) => m.text.includes("Aminokislotalar") && m.text.includes("boshlandi!")),
+    "Navbatdagi test e'lon xabari yuborilishi kerak"
+  );
+  await quizManager.stopQuiz(queueAutoChatId, api);
   console.log("✅ Test 6 muvaffaqiyatli o'tdi.\n");
 
   // ========================================================

@@ -1583,9 +1583,10 @@ async function runKursQobiqTests() {
   const iqSearchAtom = makeInlineCtx({ userId: manualUserId, query: "atom" });
   await handleInlineQuery(iqSearchAtom as any);
   assert.ok(iqSearchAtom.getResults().length >= 1, "Kamida bitta natija chiqishi kerak");
-  assert.ok(
-    iqSearchAtom.getResults().some((r: any) => r.id === "KURS_D03"),
-    "Natijalarda KURS_D03 bo'lishi kerak"
+  assert.equal(
+    iqSearchAtom.getResults()[0]?.id,
+    "KURS_D03",
+    "Inline 'atom' qidiruvida kurs darsi (KURS_D03) ro'yxat boshida turishi shart"
   );
 
   const iqSearchKk1 = makeInlineCtx({ userId: manualUserId, query: "KK1" });
