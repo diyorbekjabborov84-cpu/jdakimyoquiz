@@ -1,5 +1,33 @@
 import { Quiz, QuizQuestion } from "../quiz/types.js";
 import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js";
+import {
+  ALL_KURS_CONTENT_TYPES,
+  ALL_KURS_TRACK_IDS,
+  formatKursQuizId,
+  getAllKursTracksMeta,
+  getKursFirestoreDocId,
+  getKursTrackMeta,
+  isValidKursContentType,
+  isValidKursTrackId,
+  KursContentType,
+  KursTrackId,
+  normalizeKursTrackId,
+  parseKursQuizId,
+} from "./kursCatalog.js";
+
+export {
+  ALL_KURS_CONTENT_TYPES,
+  ALL_KURS_TRACK_IDS,
+  formatKursQuizId,
+  getAllKursTracksMeta,
+  getKursFirestoreDocId,
+  getKursTrackMeta,
+  isValidKursContentType,
+  isValidKursTrackId,
+  normalizeKursTrackId,
+  parseKursQuizId,
+};
+export type { KursContentType, KursTrackId };
 
 export interface RawKursTestItem {
   id: string;
@@ -11,6 +39,7 @@ export interface RawKursTestItem {
     D: string;
   };
   javob: "A" | "B" | "C" | "D";
+  yechim?: string;
   qiyinlik?: string;
 }
 
@@ -22,17 +51,25 @@ export interface RawKursMashqItem {
 
 export interface RawKursDars {
   dars: number;
+  trackId?: KursTrackId;
+  tur?: KursContentType;
+  quizId?: string;
   mavzu: string;
   papka?: string;
+  otishChegarasiFoiz?: number;
   testlar: RawKursTestItem[];
   mashqlar?: RawKursMashqItem[];
   updatedAt?: string;
 }
 
 export interface LoadedKursLesson {
+  quizId: string;
+  trackId: KursTrackId;
+  tur: KursContentType;
   dars: number;
   mavzu: string;
   papka?: string;
+  otishChegarasiFoiz: number;
   testlarSoni: number;
   mashqlarSoni: number;
   updatedAt: string | null;
@@ -40,43 +77,79 @@ export interface LoadedKursLesson {
 }
 
 export interface KursDarsAdminMeta {
-  dars: number;
   quizId: string;
+  trackId: KursTrackId;
+  tur: KursContentType;
+  dars: number;
   mavzu: string;
   papka: string | null;
+  otishChegarasiFoiz: number;
   testlarSoni: number;
   mashqlarSoni: number;
   updatedAt: string | null;
 }
 
+export interface KursTrackSummary {
+  trackId: KursTrackId;
+  groupTitle: string;
+  title: string;
+  shortTitle: string;
+  quizPrefix: string;
+  itemsCount: number;
+  activeQuizzesCount: number;
+  questionsCount: number;
+  countsByType: Record<KursContentType, number>;
+}
+
 const VALID_ANSWERS = ["A", "B", "C", "D"] as const;
 const MAX_EXPLANATION_LENGTH = 200;
 
-let loadedLessonsMap = new Map<number, LoadedKursLesson>();
+let loadedItemsByQuizId = new Map<string, LoadedKursLesson>();
 let lastLoadedAt: string | null = null;
 
-export function formatKursQuizId(dars: number): string {
-  const padded = String(dars).padStart(2, "0");
-  return `KURS_D${padded}`;
-}
-
 export function parseKursDarsNumberFromQuizId(rawId: string): number | null {
-  if (!rawId) return null;
-  const cleaned = rawId.trim().replace(/^(quiz_|start_)/i, "");
-  const match = cleaned.match(/^kurs_d0*(\d+)$/i);
-  if (!match) return null;
-  const num = Number(match[1]);
-  if (!Number.isInteger(num) || num <= 0) return null;
-  return num;
+  const parsed = parseKursQuizId(rawId);
+  return parsed ? parsed.dars : null;
 }
 
 export function isKursQuizId(rawId: string): boolean {
-  return parseKursDarsNumberFromQuizId(rawId) !== null;
+  return parseKursQuizId(rawId) !== null;
 }
 
-export function formatKursExplanation(dars: number, mavzu: string): string {
-  const prefix = `📺 ${dars}-dars: `;
-  const suffix = ` — videoni qayta ko‘ring.`;
+export function getKursTrackIdFromQuizId(rawId: string): KursTrackId | null {
+  const parsed = parseKursQuizId(rawId);
+  return parsed ? parsed.trackId : null;
+}
+
+function truncateExplanation(raw: string): string {
+  const clean = (raw || "").trim();
+  if (clean.length <= MAX_EXPLANATION_LENGTH) {
+    return clean;
+  }
+  return `${clean.slice(0, MAX_EXPLANATION_LENGTH - 1).trimEnd()}…`;
+}
+
+export function formatKursExplanation(
+  dars: number,
+  mavzu: string,
+  trackId: KursTrackId = "k0_ch1",
+  tur: KursContentType = "dars"
+): string {
+  const trackMeta = getKursTrackMeta(trackId);
+  let prefix: string;
+  let suffix = "";
+  if (tur === "masala") {
+    prefix = `🧮 ${trackMeta.shortTitle} · ${dars}-masala: `;
+  } else if (tur === "nazorat") {
+    prefix = `📝 ${trackMeta.shortTitle} · ${dars}-nazorat: `;
+  } else {
+    prefix =
+      trackId === "k0_ch1"
+        ? `📺 ${dars}-dars: `
+        : `📺 ${trackMeta.shortTitle} · ${dars}-dars: `;
+    suffix = ` — videoni qayta ko‘ring.`;
+  }
+
   const cleanMavzu = (mavzu || "").trim();
   const full = `${prefix}${cleanMavzu}${suffix}`;
   if (full.length <= MAX_EXPLANATION_LENGTH) {
@@ -87,20 +160,30 @@ export function formatKursExplanation(dars: number, mavzu: string): string {
 }
 
 const SUBSCRIPT_MAP: Record<string, string> = Object.fromEntries(
-  [..."0123456789+-=()aehijklmnoprstuvx"].map((ch, i) => [ch, [..."₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"][i]])
+  [..."0123456789+-=()aehijklmnoprstuvx"].map((ch, i) => [
+    ch,
+    [..."₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"][i],
+  ])
 );
 const SUPERSCRIPT_MAP: Record<string, string> = Object.fromEntries(
   [..."0123456789+-=()n"].map((ch, i) => [ch, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ"][i]])
 );
 const HTML_ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", minus: "−", middot: "·", rarr: "→",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  minus: "−",
+  middot: "·",
+  rarr: "→",
 };
 
 /**
  * Qo'llanma HTML'idan kelgan matnni Telegram poll uchun toza matnga aylantiradi:
  * <sub>/<sup> → Unicode indekslar (H<sub>2</sub>O → H₂O, A<sub>r</sub> → Aᵣ),
  * qolgan teglar olib tashlanadi, HTML entity'lar ochiladi.
- * Unicode'da mos belgi bo'lmasa, harf o'zgarishsiz qoladi.
  */
 export function cleanKursText(raw: string): string {
   const mapChars = (s: string, map: Record<string, string>) =>
@@ -154,19 +237,146 @@ export function normalizeKursMashqlar(rawMashqlar: unknown, darsNum: number): Ra
   return result;
 }
 
-export function validateKursDarslarPayload(darslar: unknown[]): {
+function normalizeVariantlar(
+  rawVariantlar: unknown
+): { A: string; B: string; C: string; D: string } | null {
+  if (Array.isArray(rawVariantlar)) {
+    if (rawVariantlar.length < 4) return null;
+    const opts = rawVariantlar.slice(0, 4).map((x) => (typeof x === "string" ? cleanKursText(x) : ""));
+    if (opts.some((o) => !o)) return null;
+    return { A: opts[0], B: opts[1], C: opts[2], D: opts[3] };
+  }
+
+  if (rawVariantlar && typeof rawVariantlar === "object") {
+    const v = rawVariantlar as Record<string, unknown>;
+    const A = typeof v.A === "string" ? cleanKursText(v.A) : "";
+    const B = typeof v.B === "string" ? cleanKursText(v.B) : "";
+    const C = typeof v.C === "string" ? cleanKursText(v.C) : "";
+    const D = typeof v.D === "string" ? cleanKursText(v.D) : "";
+    if (!A || !B || !C || !D) return null;
+    return { A, B, C, D };
+  }
+
+  return null;
+}
+
+function normalizeAnswerLetter(rawItem: Record<string, unknown>): "A" | "B" | "C" | "D" | null {
+  if (typeof rawItem.javob === "string") {
+    const upper = rawItem.javob.trim().toUpperCase();
+    if (VALID_ANSWERS.includes(upper as any)) {
+      return upper as "A" | "B" | "C" | "D";
+    }
+  }
+  const numericIdx =
+    typeof rawItem.togri === "number"
+      ? rawItem.togri
+      : typeof rawItem.correctOptionId === "number"
+      ? rawItem.correctOptionId
+      : null;
+  if (numericIdx !== null && Number.isInteger(numericIdx) && numericIdx >= 0 && numericIdx < 4) {
+    return VALID_ANSWERS[numericIdx];
+  }
+  return null;
+}
+
+/**
+ * Tashqi JSON fayllarni (`test_bank.json`, `masalalar/*.json`, `nazorat/*.json`)
+ * yagona `darslar` massiviga keltirish yordamchisi.
+ */
+export function normalizeExternalKursBankInput(
+  rawInput: unknown,
+  defaults?: {
+    trackId?: KursTrackId;
+    tur?: KursContentType;
+    dars?: number;
+    mavzu?: string;
+    papka?: string;
+    otishChegarasiFoiz?: number;
+  }
+): { trackId: KursTrackId; tur: KursContentType; darslar: unknown[] } {
+  if (!rawInput || typeof rawInput !== "object") {
+    throw new Error("Noto'g'ri JSON format: obyekt kutilgan edi.");
+  }
+
+  const obj = rawInput as Record<string, unknown>;
+  const rootTrackId = isValidKursTrackId(obj.trackId)
+    ? obj.trackId
+    : defaults?.trackId ?? "k0_ch1";
+  const rootTur = isValidKursContentType(obj.tur) ? obj.tur : defaults?.tur ?? "dars";
+
+  if (Array.isArray(obj.darslar)) {
+    return {
+      trackId: rootTrackId,
+      tur: rootTur,
+      darslar: obj.darslar,
+    };
+  }
+
+  // Yassi format: masalalar/*.json yoki nazorat/*.json (`savollar` yoki `masalalar` massivi)
+  const rawQuestions = Array.isArray(obj.savollar)
+    ? obj.savollar
+    : Array.isArray(obj.masalalar)
+    ? obj.masalalar
+    : null;
+
+  if (!rawQuestions) {
+    throw new Error("Noto'g'ri JSON format: 'darslar', 'savollar' yoki 'masalalar' massivi topilmadi.");
+  }
+
+  const inferredDars = Number(obj.dars ?? defaults?.dars ?? 1);
+  const rawTitle =
+    defaults?.mavzu ||
+    (typeof obj.nomi === "string" && obj.nomi.trim()) ||
+    (typeof obj.toplam === "string" && obj.toplam.trim()) ||
+    (typeof obj.mavzu === "string" && obj.mavzu.trim()) ||
+    `${inferredDars}-to'plam`;
+  const passPercent =
+    typeof obj.otish_chegarasi_foiz === "number"
+      ? obj.otish_chegarasi_foiz
+      : typeof obj.otishChegarasiFoiz === "number"
+      ? obj.otishChegarasiFoiz
+      : defaults?.otishChegarasiFoiz;
+
+  return {
+    trackId: rootTrackId,
+    tur: rootTur,
+    darslar: [
+      {
+        dars: inferredDars,
+        trackId: rootTrackId,
+        tur: rootTur,
+        mavzu: rawTitle,
+        ...(defaults?.papka ? { papka: defaults.papka } : {}),
+        ...(passPercent !== undefined ? { otishChegarasiFoiz: passPercent } : {}),
+        testlar: rawQuestions,
+        mashqlar: Array.isArray(obj.mashqlar) ? obj.mashqlar : [],
+      },
+    ],
+  };
+}
+
+export function validateKursDarslarPayload(
+  darslar: unknown[],
+  defaults?: {
+    trackId?: KursTrackId;
+    tur?: KursContentType;
+  }
+): {
   valid: boolean;
   errors: string[];
   validated: RawKursDars[];
 } {
   const errors: string[] = [];
   const validated: RawKursDars[] = [];
-  const seenLessonNumbers = new Set<number>();
+  const seenKeys = new Set<string>();
   const seenTestIds = new Set<string>();
 
   if (!Array.isArray(darslar)) {
     return { valid: false, errors: ["darslar massivi topilmadi"], validated: [] };
   }
+
+  const defaultTrackId = defaults?.trackId ?? "k0_ch1";
+  const defaultTur = defaults?.tur ?? "dars";
 
   for (let i = 0; i < darslar.length; i++) {
     const item = darslar[i] as any;
@@ -175,21 +385,36 @@ export function validateKursDarslarPayload(darslar: unknown[]): {
       continue;
     }
 
+    const trackId: KursTrackId =
+      item.trackId !== undefined
+        ? isValidKursTrackId(item.trackId)
+          ? item.trackId
+          : (errors.push(`darslar[${i}].trackId noto'g'ri: '${item.trackId}'`), defaultTrackId)
+        : defaultTrackId;
+
+    const tur: KursContentType =
+      item.tur !== undefined
+        ? isValidKursContentType(item.tur)
+          ? item.tur
+          : (errors.push(`darslar[${i}].tur noto'g'ri: '${item.tur}'`), defaultTur)
+        : defaultTur;
+
     const darsNum = Number(item.dars);
     if (!Number.isInteger(darsNum) || darsNum <= 0) {
       errors.push(`darslar[${i}].dars musbat butun son bo'lishi kerak`);
       continue;
     }
 
-    if (seenLessonNumbers.has(darsNum)) {
-      errors.push(`${darsNum}-dars takrorlangan`);
+    const itemKey = `${trackId}:${tur}:${darsNum}`;
+    if (seenKeys.has(itemKey)) {
+      errors.push(`${trackId} (${tur}) ${darsNum}-element takrorlangan`);
       continue;
     }
-    seenLessonNumbers.add(darsNum);
+    seenKeys.add(itemKey);
 
     const mavzu = typeof item.mavzu === "string" ? cleanKursText(item.mavzu) : "";
     if (!mavzu) {
-      errors.push(`${darsNum}-dars uchun mavzu bo'sh`);
+      errors.push(`${trackId}/${tur} #${darsNum} uchun mavzu bo'sh`);
       continue;
     }
 
@@ -198,73 +423,96 @@ export function validateKursDarslarPayload(darslar: unknown[]): {
 
     for (let j = 0; j < rawTests.length; j++) {
       const t = rawTests[j];
-      const prefix = `${darsNum}-dars testlar[${j}]`;
+      const prefix = `${trackId}/${tur}/${darsNum} testlar[${j}]`;
       if (!t || typeof t !== "object") {
         errors.push(`${prefix} obyekt emas`);
         continue;
       }
 
-      const testId = typeof t.id === "string" ? t.id.trim() : "";
+      const tObj = t as Record<string, unknown>;
+      const testId = typeof tObj.id === "string" ? tObj.id.trim() : "";
       if (!testId) {
         errors.push(`${prefix}: id bo'sh`);
         continue;
       }
-      if (seenTestIds.has(testId)) {
+      const uniqueTestKey = `${trackId}:${tur}:${testId}`;
+      if (seenTestIds.has(uniqueTestKey)) {
         errors.push(`${prefix}: id '${testId}' takrorlangan`);
         continue;
       }
-      seenTestIds.add(testId);
+      seenTestIds.add(uniqueTestKey);
 
-      const savol = typeof t.savol === "string" ? cleanKursText(t.savol) : "";
+      const savol = typeof tObj.savol === "string" ? cleanKursText(tObj.savol) : "";
       if (!savol) {
         errors.push(`${prefix} (${testId}): savol matni bo'sh`);
         continue;
       }
 
-      const v = t.variantlar;
-      if (!v || typeof v !== "object") {
-        errors.push(`${prefix} (${testId}): variantlar obyekti yo'q`);
-        continue;
-      }
-
-      const optA = typeof v.A === "string" ? cleanKursText(v.A) : "";
-      const optB = typeof v.B === "string" ? cleanKursText(v.B) : "";
-      const optC = typeof v.C === "string" ? cleanKursText(v.C) : "";
-      const optD = typeof v.D === "string" ? cleanKursText(v.D) : "";
-
-      if (!optA || !optB || !optC || !optD) {
+      const normalizedVariantlar = normalizeVariantlar(tObj.variantlar);
+      if (!normalizedVariantlar) {
         errors.push(`${prefix} (${testId}): 4 ta variant (A, B, C, D) to'liq bo'lishi shart`);
         continue;
       }
 
-      const javob = typeof t.javob === "string" ? t.javob.trim().toUpperCase() : "";
-      if (!VALID_ANSWERS.includes(javob as any)) {
+      const javob = normalizeAnswerLetter(tObj);
+      if (!javob) {
         errors.push(`${prefix} (${testId}): javob faqat A, B, C yoki D bo'lishi kerak`);
         continue;
       }
 
+      const rawExp =
+        typeof tObj.yechim === "string"
+          ? cleanKursText(tObj.yechim)
+          : typeof tObj.izoh === "string"
+          ? cleanKursText(tObj.izoh)
+          : "";
+
       cleanTests.push({
         id: testId,
         savol,
-        variantlar: { A: optA, B: optB, C: optC, D: optD },
-        javob: javob as "A" | "B" | "C" | "D",
-        qiyinlik: typeof t.qiyinlik === "string" ? t.qiyinlik : undefined,
+        variantlar: normalizedVariantlar,
+        javob,
+        ...(rawExp ? { yechim: rawExp } : {}),
+        ...(typeof tObj.qiyinlik === "string" ? { qiyinlik: tObj.qiyinlik } : {}),
       });
     }
 
     const mashqlar = normalizeKursMashqlar(item.mashqlar, darsNum);
+    const passPercentRaw =
+      typeof item.otishChegarasiFoiz === "number"
+        ? item.otishChegarasiFoiz
+        : typeof item.otish_chegarasi_foiz === "number"
+        ? item.otish_chegarasi_foiz
+        : undefined;
+    const passPercent =
+      passPercentRaw !== undefined && Number.isFinite(passPercentRaw) && passPercentRaw >= 1 && passPercentRaw <= 100
+        ? Math.round(passPercentRaw)
+        : undefined;
 
     validated.push({
       dars: darsNum,
+      trackId,
+      tur,
+      quizId: formatKursQuizId(darsNum, trackId, tur),
       mavzu,
       papka: typeof item.papka === "string" ? item.papka.trim() : undefined,
+      ...(passPercent !== undefined ? { otishChegarasiFoiz: passPercent } : {}),
       testlar: cleanTests,
       mashqlar,
       updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : undefined,
     });
   }
 
-  validated.sort((a, b) => a.dars - b.dars);
+  validated.sort((a, b) => {
+    const orderA = getKursTrackMeta(a.trackId ?? "k0_ch1").order;
+    const orderB = getKursTrackMeta(b.trackId ?? "k0_ch1").order;
+    if (orderA !== orderB) return orderA - orderB;
+    const turOrderA = ALL_KURS_CONTENT_TYPES.indexOf(a.tur ?? "dars");
+    const turOrderB = ALL_KURS_CONTENT_TYPES.indexOf(b.tur ?? "dars");
+    if (turOrderA !== turOrderB) return turOrderA - turOrderB;
+    return a.dars - b.dars;
+  });
+
   return {
     valid: errors.length === 0,
     errors,
@@ -272,12 +520,21 @@ export function validateKursDarslarPayload(darslar: unknown[]): {
   };
 }
 
-export function buildQuizFromKursDars(darsObj: RawKursDars, timeLimitSeconds = 25): Quiz | null {
+export function buildQuizFromKursDars(
+  darsObj: RawKursDars,
+  timeLimitSeconds?: number,
+  defaultPassPercent?: number
+): Quiz | null {
   if (!Array.isArray(darsObj.testlar) || darsObj.testlar.length === 0) {
     return null;
   }
 
-  const explanation = formatKursExplanation(darsObj.dars, darsObj.mavzu);
+  const trackId = darsObj.trackId ?? "k0_ch1";
+  const tur = darsObj.tur ?? "dars";
+  const trackMeta = getKursTrackMeta(trackId);
+  const resolvedTime = timeLimitSeconds ?? trackMeta.defaultTimeSeconds;
+  const resolvedPass = darsObj.otishChegarasiFoiz ?? defaultPassPercent ?? trackMeta.defaultPassPercent;
+  const fallbackExplanation = formatKursExplanation(darsObj.dars, darsObj.mavzu, trackId, tur);
   const questions: QuizQuestion[] = [];
 
   for (const t of darsObj.testlar) {
@@ -290,8 +547,8 @@ export function buildQuizFromKursDars(darsObj: RawKursDars, timeLimitSeconds = 2
       question: t.savol,
       options: [t.variantlar.A, t.variantlar.B, t.variantlar.C, t.variantlar.D],
       correctOptionId: answerIndex,
-      explanation,
-      timeLimitSeconds,
+      explanation: t.yechim ? truncateExplanation(t.yechim) : fallbackExplanation,
+      timeLimitSeconds: resolvedTime,
     });
   }
 
@@ -299,38 +556,81 @@ export function buildQuizFromKursDars(darsObj: RawKursDars, timeLimitSeconds = 2
     return null;
   }
 
+  const quizId = formatKursQuizId(darsObj.dars, trackId, tur);
+  const title =
+    tur === "dars"
+      ? `${darsObj.dars}-dars bo‘yicha test`
+      : darsObj.mavzu;
+  const description =
+    trackId === "k0_ch1" && tur === "dars"
+      ? `📚 «Kimyo 0 dan» — ${darsObj.dars}-dars: ${darsObj.mavzu}`
+      : tur === "dars"
+      ? `📚 «${trackMeta.shortTitle}» — ${darsObj.dars}-dars: ${darsObj.mavzu}`
+      : tur === "masala"
+      ? `🧮 «${trackMeta.shortTitle}» — Masala to‘plami: ${darsObj.mavzu}`
+      : `📝 «${trackMeta.shortTitle}» — Nazorat testi: ${darsObj.mavzu}`;
+
   return {
-    id: formatKursQuizId(darsObj.dars),
-    title: `${darsObj.dars}-dars bo‘yicha test`,
-    description: `📚 «Kimyo 0 dan» — ${darsObj.dars}-dars: ${darsObj.mavzu}`,
-    source: "JDA Kimyo — Kimyo 0 dan",
+    id: quizId,
+    title,
+    description,
+    source: trackId === "k0_ch1" ? "JDA Kimyo — Kimyo 0 dan" : `JDA Kimyo — ${trackMeta.title}`,
     groupOnly: false,
     shuffle: true,
+    trackId,
+    tur,
+    darsNumber: darsObj.dars,
+    passThresholdPercent: resolvedPass,
     questions,
   };
 }
 
-export function populateKursMemory(rawDarslar: RawKursDars[]): number {
-  const nextMap = new Map<number, LoadedKursLesson>();
-  const sorted = [...rawDarslar].sort((a, b) => a.dars - b.dars);
+function buildLoadedLessonEntry(d: RawKursDars): LoadedKursLesson {
+  const trackId: KursTrackId = d.trackId && isValidKursTrackId(d.trackId) ? d.trackId : "k0_ch1";
+  const tur: KursContentType = d.tur && isValidKursContentType(d.tur) ? d.tur : "dars";
+  const trackMeta = getKursTrackMeta(trackId);
+  const normalizedMashqlar = normalizeKursMashqlar(d.mashqlar, d.dars);
+  const passPercent = d.otishChegarasiFoiz ?? trackMeta.defaultPassPercent;
+  const normalizedRaw: RawKursDars = {
+    ...d,
+    trackId,
+    tur,
+    otishChegarasiFoiz: passPercent,
+  };
+  const quiz = buildQuizFromKursDars(normalizedRaw);
+  const quizId = formatKursQuizId(d.dars, trackId, tur);
 
-  for (const d of sorted) {
-    const normalizedMashqlar = normalizeKursMashqlar(d.mashqlar, d.dars);
-    const quiz = buildQuizFromKursDars(d);
-    nextMap.set(d.dars, {
-      dars: d.dars,
-      mavzu: d.mavzu,
-      papka: d.papka,
-      testlarSoni: quiz ? quiz.questions.length : 0,
-      mashqlarSoni: normalizedMashqlar.length,
-      updatedAt: d.updatedAt || null,
-      quiz,
-    });
+  return {
+    quizId,
+    trackId,
+    tur,
+    dars: d.dars,
+    mavzu: d.mavzu,
+    papka: d.papka,
+    otishChegarasiFoiz: passPercent,
+    testlarSoni: quiz ? quiz.questions.length : 0,
+    mashqlarSoni: normalizedMashqlar.length,
+    updatedAt: d.updatedAt || null,
+    quiz,
+  };
+}
+
+export function populateKursMemory(
+  rawDarslar: RawKursDars[],
+  options?: { mergeExisting?: boolean }
+): number {
+  const nextMap = options?.mergeExisting
+    ? new Map<string, LoadedKursLesson>(loadedItemsByQuizId)
+    : new Map<string, LoadedKursLesson>();
+
+  for (const d of rawDarslar) {
+    const entry = buildLoadedLessonEntry(d);
+    nextMap.set(entry.quizId, entry);
   }
 
-  loadedLessonsMap = nextMap;
+  loadedItemsByQuizId = nextMap;
   lastLoadedAt = new Date().toISOString();
-  return loadedLessonsMap.size;
+  return loadedItemsByQuizId.size;
 }
 
 export async function loadKursDarslarFromFirestore(): Promise<{
@@ -340,7 +640,7 @@ export async function loadKursDarslarFromFirestore(): Promise<{
   const db = getFirestoreDb();
   if (!db) {
     return {
-      lessonsCount: loadedLessonsMap.size,
+      lessonsCount: loadedItemsByQuizId.size,
       quizzesCount: getKursQuizzes().length,
     };
   }
@@ -353,10 +653,16 @@ export async function loadKursDarslarFromFirestore(): Promise<{
     if (!data || typeof data.dars !== "number" || typeof data.mavzu !== "string") {
       continue;
     }
+    const trackId: KursTrackId = isValidKursTrackId(data.trackId) ? data.trackId : "k0_ch1";
+    const tur: KursContentType = isValidKursContentType(data.tur) ? data.tur : "dars";
     rawList.push({
       dars: data.dars,
+      trackId,
+      tur,
       mavzu: data.mavzu,
       papka: typeof data.papka === "string" ? data.papka : undefined,
+      otishChegarasiFoiz:
+        typeof data.otishChegarasiFoiz === "number" ? data.otishChegarasiFoiz : undefined,
       testlar: Array.isArray(data.testlar) ? data.testlar : [],
       mashqlar: normalizeKursMashqlar(data.mashqlar, data.dars),
       updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : undefined,
@@ -366,10 +672,10 @@ export async function loadKursDarslarFromFirestore(): Promise<{
   populateKursMemory(rawList);
   const quizzesCount = getKursQuizzes().length;
   console.log(
-    `[KursRepository] Firestore'dan ${loadedLessonsMap.size} ta dars (${quizzesCount} ta faol test) xotiraga yuklandi.`
+    `[KursRepository] Firestore'dan ${loadedItemsByQuizId.size} ta dars (${quizzesCount} ta faol test) xotiraga yuklandi.`
   );
   return {
-    lessonsCount: loadedLessonsMap.size,
+    lessonsCount: loadedItemsByQuizId.size,
     quizzesCount,
   };
 }
@@ -386,36 +692,106 @@ export async function reloadKursDarslar(): Promise<{
   };
 }
 
-export function getKursLessons(): LoadedKursLesson[] {
-  return Array.from(loadedLessonsMap.values()).sort((a, b) => a.dars - b.dars);
+function sortLoadedKursLessons(items: LoadedKursLesson[]): LoadedKursLesson[] {
+  return [...items].sort((a, b) => {
+    const orderA = getKursTrackMeta(a.trackId).order;
+    const orderB = getKursTrackMeta(b.trackId).order;
+    if (orderA !== orderB) return orderA - orderB;
+    const turA = ALL_KURS_CONTENT_TYPES.indexOf(a.tur);
+    const turB = ALL_KURS_CONTENT_TYPES.indexOf(b.tur);
+    if (turA !== turB) return turA - turB;
+    return a.dars - b.dars;
+  });
 }
 
-export function getActiveKursLessons(): LoadedKursLesson[] {
-  return getKursLessons().filter((l) => l.quiz !== null && l.testlarSoni > 0);
+export function getKursLessons(filter?: {
+  trackId?: KursTrackId;
+  tur?: KursContentType;
+}): LoadedKursLesson[] {
+  const items = Array.from(loadedItemsByQuizId.values()).filter((item) => {
+    if (filter?.trackId && item.trackId !== filter.trackId) return false;
+    if (filter?.tur && item.tur !== filter.tur) return false;
+    return true;
+  });
+  return sortLoadedKursLessons(items);
 }
 
-export function getKursLessonByNumber(dars: number): LoadedKursLesson | undefined {
-  return loadedLessonsMap.get(dars);
+export function getActiveKursLessons(filter?: {
+  trackId?: KursTrackId;
+  tur?: KursContentType;
+}): LoadedKursLesson[] {
+  return getKursLessons(filter).filter((l) => l.quiz !== null && l.testlarSoni > 0);
 }
 
-export function getKursQuizzes(): Quiz[] {
-  return getActiveKursLessons().map((l) => l.quiz!);
+export function getKursLessonByNumber(
+  dars: number,
+  trackId: KursTrackId = "k0_ch1",
+  tur: KursContentType = "dars"
+): LoadedKursLesson | undefined {
+  return loadedItemsByQuizId.get(formatKursQuizId(dars, trackId, tur));
+}
+
+export function getKursItemByQuizId(rawId: string): LoadedKursLesson | undefined {
+  const parsed = parseKursQuizId(rawId);
+  if (!parsed) return undefined;
+  return loadedItemsByQuizId.get(parsed.quizId);
+}
+
+export function getKursQuizzes(filter?: {
+  trackId?: KursTrackId;
+  tur?: KursContentType;
+}): Quiz[] {
+  return getActiveKursLessons(filter).map((l) => l.quiz!);
 }
 
 export function getKursQuizById(rawId: string): Quiz | undefined {
-  const darsNum = parseKursDarsNumberFromQuizId(rawId);
-  if (darsNum === null) return undefined;
-  return loadedLessonsMap.get(darsNum)?.quiz || undefined;
+  return getKursItemByQuizId(rawId)?.quiz || undefined;
+}
+
+export function getKursTracksSummary(): KursTrackSummary[] {
+  const allItems = Array.from(loadedItemsByQuizId.values());
+  return getAllKursTracksMeta().map((meta) => {
+    const trackItems = allItems.filter((i) => i.trackId === meta.id);
+    const countsByType: Record<KursContentType, number> = {
+      dars: 0,
+      masala: 0,
+      nazorat: 0,
+    };
+    let activeQuizzesCount = 0;
+    let questionsCount = 0;
+    for (const item of trackItems) {
+      countsByType[item.tur] += 1;
+      if (item.quiz && item.testlarSoni > 0) {
+        activeQuizzesCount += 1;
+      }
+      questionsCount += item.testlarSoni;
+    }
+    return {
+      trackId: meta.id,
+      groupTitle: meta.groupTitle,
+      title: meta.title,
+      shortTitle: meta.shortTitle,
+      quizPrefix: meta.quizPrefix,
+      itemsCount: trackItems.length,
+      activeQuizzesCount,
+      questionsCount,
+      countsByType,
+    };
+  });
 }
 
 /**
  * Admin API uchun darslar metama'lumoti (javob kalitlari aslo qaytarilmaydi!)
  */
-export async function getKursDarslarAdminMeta(): Promise<{
+export async function getKursDarslarAdminMeta(filter?: {
+  trackId?: KursTrackId;
+  tur?: KursContentType;
+}): Promise<{
   darslar: KursDarsAdminMeta[];
   lastLoadedAt: string | null;
+  tracksSummary: KursTrackSummary[];
 }> {
-  if (loadedLessonsMap.size === 0 && getFirestoreDb()) {
+  if (loadedItemsByQuizId.size === 0 && getFirestoreDb()) {
     try {
       await loadKursDarslarFromFirestore();
     } catch (err) {
@@ -423,11 +799,14 @@ export async function getKursDarslarAdminMeta(): Promise<{
     }
   }
 
-  const darslar: KursDarsAdminMeta[] = getKursLessons().map((l) => ({
+  const darslar: KursDarsAdminMeta[] = getKursLessons(filter).map((l) => ({
+    quizId: l.quizId,
+    trackId: l.trackId,
+    tur: l.tur,
     dars: l.dars,
-    quizId: formatKursQuizId(l.dars),
     mavzu: l.mavzu,
     papka: l.papka || null,
+    otishChegarasiFoiz: l.otishChegarasiFoiz,
     testlarSoni: l.testlarSoni,
     mashqlarSoni: l.mashqlarSoni,
     updatedAt: l.updatedAt,
@@ -436,10 +815,11 @@ export async function getKursDarslarAdminMeta(): Promise<{
   return {
     darslar,
     lastLoadedAt,
+    tracksSummary: getKursTracksSummary(),
   };
 }
 
 export function clearKursDarslarForTest(): void {
-  loadedLessonsMap.clear();
+  loadedItemsByQuizId.clear();
   lastLoadedAt = null;
 }

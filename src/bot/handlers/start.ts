@@ -1,41 +1,43 @@
 import { Context } from "grammy";
+import { trackUserEvent, trackGroupEvent } from "../../tracking/tracker.js";
 import { escapeHtml } from "../../quiz/quizManager.js";
-import { startQuizById } from "./quiz.js";
-import { trackGroupEvent, trackUserEvent } from "../../tracking/tracker.js";
 import {
-  resolveShell,
+  resolveTrackShell,
   replyGroupDisabledOnce,
   replyPrivateNotParticipant,
 } from "../../shell/shell.js";
-import { buildQuizCodesPayload, buildKursMenuPayload } from "./menu.js";
+import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
+import { startQuizById } from "./quiz.js";
+import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
 
 /**
- * /start buyrug'i uchun handler.
- * Guruhning mode qiymati va foydalanuvchining kurs a'zoligiga qarab
- * Asosiy qobiq yoki Kurs qobig'i («Kimyo 0 dan») menyusini ochadi.
+ * /start buyrug'i uchun handler (qobiq tizimi va chuqur havolalarni qo'llaydi)
  */
 export async function handleStart(ctx: Context): Promise<void> {
-  const firstName = ctx.from?.first_name || "foydalanuvchi";
+  const firstName = ctx.from?.first_name || "Do'stim";
   const chatType = ctx.chat?.type;
+  const chatId = ctx.chat?.id;
   const userId = ctx.from?.id;
 
-  // Foydalanuvchi yoki guruh faolligini asinxron qayd etish
-  if (chatType === "private" && userId) {
+  if (userId) {
     void trackUserEvent(userId, {
       firstName: ctx.from?.first_name,
       lastName: ctx.from?.last_name ?? null,
       username: ctx.from?.username ?? null,
-      privateChatActive: true,
+      privateChatActive: chatType === "private",
     });
-  } else if ((chatType === "group" || chatType === "supergroup") && ctx.chat?.id) {
-    void trackGroupEvent(ctx.chat.id, {
-      title: (ctx.chat as any).title || "Guruh",
+  }
+
+  if ((chatType === "group" || chatType === "supergroup") && chatId) {
+    void trackGroupEvent(chatId, {
+      title: (ctx.chat as any)?.title || "Guruh",
       type: chatType,
       status: "active",
     });
   }
 
-  const shell = await resolveShell(ctx);
+  const shell = await resolveTrackShell(ctx);
+
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -45,7 +47,7 @@ export async function handleStart(ctx: Context): Promise<void> {
     return;
   }
 
-  // Deep link parametrini olish (masalan: /start quiz_KK1_1 yoki /start quiz_KURS_D01)
+  // Deep link parametrini olish (masalan: /start quiz_KK1_1, /start quiz_KURS_D01, /start quiz_ORG0_D01)
   const rawMatch = typeof ctx.match === "string" ? ctx.match.trim() : "";
   const messageText = ctx.message?.text || "";
   const textParts = messageText.trim().split(/\s+/);
@@ -58,11 +60,18 @@ export async function handleStart(ctx: Context): Promise<void> {
   }
 
   if (shell.shell === "kurs") {
+    const trackMeta = getKursTrackMeta(shell.trackId);
     const greeting =
       shell.context === "private"
-        ? `👋 <b>Assalomu alaykum, ${escapeHtml(firstName)}!</b>\n«Kimyo 0 dan» kursi testlar bo‘limiga xush kelibsiz.`
-        : `🧪 <b>JDA Kimyo Quiz Boti («Kimyo 0 dan» kursi) faol!</b>`;
-    const menu = buildKursMenuPayload(0, greeting);
+        ? shell.allowedTracks.length > 1
+          ? `👋 <b>Assalomu alaykum, ${escapeHtml(firstName)}!</b>\nJDA Kimyo yopiq kurslar bo‘limiga xush kelibsiz.`
+          : shell.trackId === "k0_ch1"
+          ? `👋 <b>Assalomu alaykum, ${escapeHtml(firstName)}!</b>\n«Kimyo 0 dan» kursi testlar bo‘limiga xush kelibsiz.`
+          : `👋 <b>Assalomu alaykum, ${escapeHtml(firstName)}!</b>\n«${escapeHtml(trackMeta.title)}» kursi testlar bo‘limiga xush kelibsiz.`
+        : shell.trackId === "k0_ch1"
+        ? `🧪 <b>JDA Kimyo Quiz Boti («Kimyo 0 dan» kursi) faol!</b>`
+        : `🧪 <b>JDA Kimyo Quiz Boti («${escapeHtml(trackMeta.title)}») faol!</b>`;
+    const menu = buildKursEntryPayload(shell.allowedTracks, greeting);
     await ctx.reply(menu.text, {
       parse_mode: "HTML",
       reply_markup: menu.reply_markup,

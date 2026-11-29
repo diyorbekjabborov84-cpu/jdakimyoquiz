@@ -1,7 +1,11 @@
 import { Context } from "grammy";
 import { trackGroupEvent } from "../../tracking/tracker.js";
 import { getGroupShellMode } from "../../shell/shell.js";
-import { getBotSettings } from "../../settings/botSettings.js";
+import {
+  getBotSettings,
+  resolveTrackIdFromGroupMode,
+} from "../../settings/botSettings.js";
+import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
 
 // Bir xil guruhga qisqa vaqt ichida takroriy yuborilishining oldini oluvchi kesh (chatId -> timestamp)
 const recentlyWelcomed = new Map<number, number>();
@@ -107,9 +111,11 @@ export async function sendGroupWelcomeMessage(ctx: Context, chatId: number): Pro
     return;
   }
 
-  if (mode === "kurs") {
+  const kursTrackId = resolveTrackIdFromGroupMode(mode);
+  if (kursTrackId) {
+    const trackMeta = getKursTrackMeta(kursTrackId);
     const kursText =
-      `📚 <b>JDA QUIZ («Kimyo 0 dan» kursi) guruhga qo‘shildi!</b>\n\n` +
+      `📚 <b>JDA QUIZ («${trackMeta.title}») guruhga qo‘shildi!</b>\n\n` +
       `1. Botni guruh administratori qiling.\n` +
       `2. «Darslar ro‘yxati» tugmasidan testni tanlang.\n\n` +
       `Murojaat uchun: ${settings.adminContact}`;

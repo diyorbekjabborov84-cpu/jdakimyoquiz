@@ -5,13 +5,19 @@ import { isGroupAdmin } from "../guards/adminGuard.js";
 import { checkGroupSize } from "../guards/groupSizeGuard.js";
 import { trackGroupEvent } from "../../tracking/tracker.js";
 import {
-  resolveShell,
+  resolveTrackShell,
   replyGroupDisabledOnce,
   replyPrivateNotParticipant,
 } from "../../shell/shell.js";
-import { getKursQuizById, isKursQuizId } from "../../kurs/kursRepository.js";
-import { getBotSettings } from "../../settings/botSettings.js";
-import { buildQuizCodesPayload, buildKursMenuPayload } from "./menu.js";
+import {
+  getKursItemByQuizId,
+  getKursTrackIdFromQuizId,
+  getKursTrackMeta,
+  isKursQuizId,
+  parseKursQuizId,
+} from "../../kurs/kursRepository.js";
+import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
+import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
 
 /**
  * /quiz buyrug'i uchun handler:
@@ -19,7 +25,7 @@ import { buildQuizCodesPayload, buildKursMenuPayload } from "./menu.js";
  * - Argument bilan (/quiz <id>) yuborilsa: o'sha quizni boshlaydi
  */
 export async function handleQuizCommand(ctx: Context): Promise<void> {
-  const shell = await resolveShell(ctx);
+  const shell = await resolveTrackShell(ctx);
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -40,7 +46,7 @@ export async function handleQuizCommand(ctx: Context): Promise<void> {
   }
 
   if (shell.shell === "kurs") {
-    const menu = buildKursMenuPayload(0);
+    const menu = buildKursEntryPayload(shell.allowedTracks);
     await ctx.reply(menu.text, {
       parse_mode: "HTML",
       reply_markup: menu.reply_markup,
@@ -77,7 +83,7 @@ export async function handleQuizByIdCommand(ctx: Context): Promise<void> {
 
 /**
  * Berilgan quizId bo'yicha quizni boshlash yordamchi funksiyasi.
- * Qobiq izolatsiyasi (asosiy vs kurs) va guruh hajmi (faqat asosiy guruhda >= 12) tekshiriladi.
+ * Qobiq izolatsiyasi (asosiy vs kurs bo'limlari) va guruh hajmi (faqat asosiy guruhda >= 12) tekshiriladi.
  */
 export async function startQuizById(
   ctx: Context,
@@ -98,7 +104,7 @@ export async function startQuizById(
     });
   }
 
-  const shell = await resolveShell(ctx);
+  const shell = await resolveTrackShell(ctx);
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -116,22 +122,62 @@ export async function startQuizById(
     }
   };
 
-  // Qobiq bo'yicha qat'iy izolatsiya va quizni topish
+  // Qobiq va bo'lim bo'yicha qat'iy izolatsiya va quizni topish
   let quiz;
   if (shell.shell === "kurs") {
-    if (!isKursQuizId(quizId)) {
-      await sendFeedback("⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi.");
+    const parsedKurs = parseKursQuizId(quizId);
+    if (!parsedKurs) {
+      const activeTrackMeta = getKursTrackMeta(shell.trackId);
+      await sendFeedback(
+        shell.trackId === "k0_ch1"
+          ? "⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi."
+          : `⚠️ Bu chatda faqat «${activeTrackMeta.title}» kursi testlari ishlaydi.`
+      );
       return;
     }
-    const baseKursQuiz = getKursQuizById(quizId);
-    if (!baseKursQuiz) {
+
+    if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+      const targetMeta = getKursTrackMeta(parsedKurs.trackId);
+      if (shell.context === "group") {
+        const groupMeta = getKursTrackMeta(shell.trackId);
+        await sendFeedback(
+          shell.trackId === "k0_ch1"
+            ? "⚠️ Bu guruhda faqat «Kimyo 0 dan» kursi (1-bo‘lim) testlari ishlaydi."
+            : `⚠️ Bu guruhda faqat «${groupMeta.title}» testlari ishlaydi.`
+        );
+      } else {
+        const settings = await getBotSettings();
+        await sendFeedback(
+          `❌ Sizda «${targetMeta.title}» bo‘limiga ruxsat yo‘q. Murojaat: ${settings.adminContact}`
+        );
+      }
+      return;
+    }
+
+    const settings = await getBotSettings();
+    const trackSettings = getTrackEffectiveSettings(settings, parsedKurs.trackId);
+    if (!trackSettings.enabled) {
+      const targetMeta = getKursTrackMeta(parsedKurs.trackId);
+      await sendFeedback(`⏸ «${targetMeta.title}» bo‘limi testlari vaqtincha yopiq.`);
+      return;
+    }
+
+    const loadedItem = getKursItemByQuizId(parsedKurs.quizId);
+    const baseKursQuiz = loadedItem?.quiz;
+    if (!baseKursQuiz || !loadedItem) {
       await sendFeedback(`❌ Bunday kurs testi topilmadi: «${quizId}»`);
       return;
     }
-    const settings = await getBotSettings();
-    const kursTimeSec = settings.kursQuestionTimeSeconds || 25;
+
+    const kursTimeSec = trackSettings.questionTimeSeconds || 25;
+    const passThresholdPercent =
+      loadedItem.otishChegarasiFoiz ?? trackSettings.passThresholdPercent;
     quiz = {
       ...baseKursQuiz,
+      trackId: parsedKurs.trackId,
+      tur: parsedKurs.tur,
+      darsNumber: parsedKurs.dars,
+      passThresholdPercent,
       questions: baseKursQuiz.questions.map((q) => ({
         ...q,
         timeLimitSeconds: kursTimeSec,
@@ -139,9 +185,12 @@ export async function startQuizById(
     };
   } else {
     // shell.shell === "asosiy"
-    if (isKursQuizId(quizId)) {
+    const kursTrackId = getKursTrackIdFromQuizId(quizId);
+    if (kursTrackId) {
+      const trackLabel =
+        kursTrackId === "k0_ch1" ? "Kimyo 0 dan" : getKursTrackMeta(kursTrackId).title;
       await sendFeedback(
-        "❌ Bu test faqat «Kimyo 0 dan» kursi guruhlari va ishtirokchilari uchun mo‘ljallangan."
+        `❌ Bu test faqat «${trackLabel}» kursi guruhlari va ishtirokchilari uchun mo‘ljallangan.`
       );
       return;
     }
@@ -223,7 +272,7 @@ export async function handleResumeQuizCommand(ctx: Context): Promise<void> {
   const chatId = ctx.chat?.id;
   if (!chatId) return;
 
-  const shell = await resolveShell(ctx);
+  const shell = await resolveTrackShell(ctx);
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -240,12 +289,19 @@ export async function handleResumeQuizCommand(ctx: Context): Promise<void> {
 
   const session = quizManager.getSession(chatId);
   if (session) {
-    const isSessionKurs = isKursQuizId(session.quiz.id);
-    if (shell.shell === "kurs" && !isSessionKurs) {
-      await ctx.reply("⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi.");
-      return;
+    const parsedKurs = parseKursQuizId(session.quiz.id);
+    if (shell.shell === "kurs") {
+      if (!parsedKurs) {
+        await ctx.reply("⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.");
+        return;
+      }
+      if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+        const groupMeta = getKursTrackMeta(shell.trackId);
+        await ctx.reply(`⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`);
+        return;
+      }
     }
-    if (shell.shell === "asosiy" && isSessionKurs) {
+    if (shell.shell === "asosiy" && parsedKurs) {
       await ctx.reply("⚠️ Kurs testini asosiy guruhda davom ettirib bo'lmaydi.");
       return;
     }
@@ -302,7 +358,7 @@ export async function handleResumeQuizCallback(ctx: Context): Promise<void> {
     return;
   }
 
-  const shell = await resolveShell(ctx);
+  const shell = await resolveTrackShell(ctx);
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -314,15 +370,25 @@ export async function handleResumeQuizCallback(ctx: Context): Promise<void> {
 
   const session = quizManager.getSession(chatId);
   if (session) {
-    const isSessionKurs = isKursQuizId(session.quiz.id);
-    if (shell.shell === "kurs" && !isSessionKurs) {
-      await ctx.answerCallbackQuery({
-        text: "⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi.",
-        show_alert: true,
-      });
-      return;
+    const parsedKurs = parseKursQuizId(session.quiz.id);
+    if (shell.shell === "kurs") {
+      if (!parsedKurs) {
+        await ctx.answerCallbackQuery({
+          text: "⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.",
+          show_alert: true,
+        });
+        return;
+      }
+      if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+        const groupMeta = getKursTrackMeta(shell.trackId);
+        await ctx.answerCallbackQuery({
+          text: `⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`,
+          show_alert: true,
+        });
+        return;
+      }
     }
-    if (shell.shell === "asosiy" && isSessionKurs) {
+    if (shell.shell === "asosiy" && parsedKurs) {
       await ctx.answerCallbackQuery({
         text: "⚠️ Kurs testini asosiy guruhda davom ettirib bo'lmaydi.",
         show_alert: true,
@@ -369,7 +435,7 @@ export async function handleStopQuizCommand(ctx: Context): Promise<void> {
 
   if (chatType === "private") {
     if (!quizManager.isQuizActive(chatId)) {
-      const shell = await resolveShell(ctx);
+      const shell = await resolveTrackShell(ctx);
       if (shell.shell === "yopiq") {
         if (shell.reason === "group_disabled") {
           await replyGroupDisabledOnce(ctx);
@@ -390,7 +456,7 @@ export async function handleStopQuizCommand(ctx: Context): Promise<void> {
   }
 
   if (!quizManager.isQuizActive(chatId)) {
-    const shell = await resolveShell(ctx);
+    const shell = await resolveTrackShell(ctx);
     if (shell.shell === "yopiq") {
       await replyGroupDisabledOnce(ctx);
       return;

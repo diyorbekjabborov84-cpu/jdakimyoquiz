@@ -3,6 +3,7 @@ import { Quiz, QuizSession, ParticipantScore } from "./types.js";
 import { ISessionStorage, defaultSessionStorage, FirestoreSessionStorage, SessionStorage } from "./sessionStorage.js";
 import { getDatabasePool } from "../database/db.js";
 import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js";
+import { isKursQuizId, parseKursQuizId } from "../kurs/kursCatalog.js";
 
 export function escapeHtml(text: string): string {
   return text
@@ -388,7 +389,7 @@ export class QuizManager {
           parse_mode: "HTML",
           reply_markup: {
             inline_keyboard: [[
-              /^KURS_D/i.test(quiz.id)
+              isKursQuizId(quiz.id)
                 ? { text: "📚 Testlar", callback_data: "m:k:list:new" }
                 : { text: "📢 Test kodlari", url: "https://t.me/jdaquizkod" },
               { text: "🛑 To‘xtatish", callback_data: `stop_quiz_${sessionId}` },
@@ -1035,15 +1036,23 @@ export class QuizManager {
   public formatLeaderboardMessages(session: QuizSession, leaderboard: ParticipantScore[]): string[] {
     const totalQuestions = session.quiz.questions.length;
     const authorHtml = formatQuizAuthorHtml(session.quiz.author);
-    const kursMatch = session.quiz.id.match(/^KURS_D0*(\d+)$/i);
-    const kursDarsNum = kursMatch ? Number(kursMatch[1]) : null;
-    const isPrivateKurs = session.chatId > 0 && kursDarsNum !== null;
-    const minPassScore = Math.ceil(totalQuestions * 0.75);
+    const parsedKurs = parseKursQuizId(session.quiz.id);
+    const isPrivateKurs = session.chatId > 0 && parsedKurs !== null;
+    const passPercent = session.quiz.passThresholdPercent ?? 75;
+    const minPassScore = Math.ceil((totalQuestions * passPercent) / 100);
     const topScore = leaderboard.length > 0 ? leaderboard[0].score : 0;
     const privateKursAdvice = isPrivateKurs
-      ? topScore < minPassScore
-        ? `\n💡 <b>Tavsiya:</b> ${kursDarsNum}-dars videosini qayta ko‘rishni tavsiya qilamiz.\n`
-        : `\n✅ <b>Ajoyib natija!</b> ${kursDarsNum}-dars mavzusini yaxshi o‘zlashtiribsiz.\n`
+      ? parsedKurs.tur === "dars"
+        ? topScore < minPassScore
+          ? `\n💡 <b>Tavsiya:</b> ${parsedKurs.dars}-dars videosini qayta ko‘rishni tavsiya qilamiz.\n`
+          : `\n✅ <b>Ajoyib natija!</b> ${parsedKurs.dars}-dars mavzusini yaxshi o‘zlashtiribsiz.\n`
+        : parsedKurs.tur === "masala"
+        ? topScore < minPassScore
+          ? `\n💡 <b>Tavsiya:</b> Masala to‘plamidagi xato qilingan misollarni qayta ishlab chiqing.\n`
+          : `\n✅ <b>Ajoyib natija!</b> Masala to‘plamini yaxshi o‘zlashtiribsiz.\n`
+        : topScore < minPassScore
+        ? `\n💡 <b>Tavsiya:</b> O‘tish chegarasi ${passPercent}% (${minPassScore}/${totalQuestions}). Oldingi darslarni takrorlab nazoratni qayta topshiring.\n`
+        : `\n🏆 <b>Tabriklaymiz!</b> Nazorat testidan muvaffaqiyatli o‘tdingiz.\n`
       : "";
 
     let footer = `${privateKursAdvice}\nBarcha ishtirokchilarga qatnashganlari uchun tashakkur! 👏\n\nTest yaratuvchisi: ${authorHtml}`;
@@ -1145,7 +1154,7 @@ export class QuizManager {
       const messages = this.formatLeaderboardMessages(session, leaderboard);
 
       // Yakuniy xabar ostidagi tugmalar (faqat oxirgi bo'lakka biriktiriladi)
-      const isKursQuiz = /^KURS_D0*\d+$/i.test(session.quiz.id);
+      const isKursQuiz = isKursQuizId(session.quiz.id);
       const replyMarkup = {
         inline_keyboard: [
           [

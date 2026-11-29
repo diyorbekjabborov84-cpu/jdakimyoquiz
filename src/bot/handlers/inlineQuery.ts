@@ -2,12 +2,12 @@ import { Context } from "grammy";
 import { allQuizzes } from "../../quiz/questions.js";
 import { Quiz } from "../../quiz/types.js";
 import {
-  formatKursQuizId,
   getActiveKursLessons,
+  getKursTrackMeta,
   LoadedKursLesson,
 } from "../../kurs/kursRepository.js";
-import { canUserAccessKursInInlineQuery } from "../../shell/shell.js";
-import { getBotSettings } from "../../settings/botSettings.js";
+import { getUserAllowedKursTracksInInlineQuery } from "../../shell/shell.js";
+import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
 
 export interface InlineCardButton {
   text: string;
@@ -104,10 +104,17 @@ export function buildKursLessonInlineArticle(
   kursQuestionTimeSeconds: number,
   botUsername: string
 ): InlineQuizArticleResult | null {
-  const quizId = formatKursQuizId(lesson.dars);
-  const cardTitle = `${lesson.dars}-dars: ${lesson.mavzu}`;
+  const trackMeta = getKursTrackMeta(lesson.trackId);
+  const cardTitle =
+    lesson.tur === "dars"
+      ? lesson.trackId === "k0_ch1"
+        ? `${lesson.dars}-dars: ${lesson.mavzu}`
+        : `${trackMeta.shortTitle} · ${lesson.dars}-dars: ${lesson.mavzu}`
+      : lesson.tur === "masala"
+      ? `🧮 ${lesson.mavzu}`
+      : `📝 ${lesson.mavzu}`;
   return buildQuizInlineArticle({
-    quizId,
+    quizId: lesson.quizId,
     cardTitle,
     questionsCount: lesson.testlarSoni,
     timeLimitSeconds: kursQuestionTimeSeconds,
@@ -139,12 +146,14 @@ function matchesKursLessonQuery(lesson: LoadedKursLesson, rawQuery: string): boo
     return lesson.dars === num || lesson.mavzu.toLowerCase().includes(q);
   }
 
-  const quizIdLower = formatKursQuizId(lesson.dars).toLowerCase();
-  const darsPadded = `d${String(lesson.dars).padStart(2, "0")}`;
-  const darsShort = `d${lesson.dars}`;
+  const meta = getKursTrackMeta(lesson.trackId);
+  const quizIdLower = lesson.quizId.toLowerCase();
+  const darsPadded = `${lesson.tur === "masala" ? "m" : lesson.tur === "nazorat" ? "n" : "d"}${String(lesson.dars).padStart(2, "0")}`;
+  const darsShort = `${lesson.tur === "masala" ? "m" : lesson.tur === "nazorat" ? "n" : "d"}${lesson.dars}`;
   const darsLabel = `${lesson.dars}-dars`;
   const mavzuLower = lesson.mavzu.toLowerCase();
   const titleLower = (lesson.quiz?.title || "").toLowerCase();
+  const trackText = `${meta.title} ${meta.shortTitle} ${lesson.tur}`.toLowerCase();
 
   return (
     quizIdLower.includes(q) ||
@@ -152,7 +161,8 @@ function matchesKursLessonQuery(lesson: LoadedKursLesson, rawQuery: string): boo
     darsShort === q ||
     darsLabel.includes(q) ||
     mavzuLower.includes(q) ||
-    titleLower.includes(q)
+    titleLower.includes(q) ||
+    trackText.includes(q)
   );
 }
 
@@ -184,20 +194,32 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
   const botUsername =
     (ctx.me as any)?.username || process.env.BOT_USERNAME || "jdakimyoquizbot";
 
-  // Fail-closed ruxsat tekshiruvi: xato bo'lsa false qaytadi va kurs kartochkalari ko'rinmaydi
-  const canSeeKurs = await canUserAccessKursInInlineQuery(ctx, userId);
+  // Fail-closed ruxsat tekshiruvi: ruxsati bor tracklarni oladi (xato bo'lsa [])
+  const allowedTracks = await getUserAllowedKursTracksInInlineQuery(ctx, userId);
 
   const settings = await getBotSettings();
-  const kursTimeSec = settings.kursQuestionTimeSeconds || 25;
-
   const results: InlineQuizArticleResult[] = [];
 
-  if (canSeeKurs) {
-    // Bo'sh so'rovda oxirgi darslar yuqorida turadi (dars raqami kamayish tartibida)
-    const kursLessonsDesc = [...getActiveKursLessons()].sort((a, b) => b.dars - a.dars);
-    for (const lesson of kursLessonsDesc) {
+  if (allowedTracks.length > 0) {
+    const allowedSet = new Set(allowedTracks);
+    // Bo'sh so'rovda kurslar tartibi bo'yicha, ichida oxirgi darslar yuqorida turadi
+    const kursLessonsSorted = getActiveKursLessons()
+      .filter((lesson) => {
+        if (!allowedSet.has(lesson.trackId)) return false;
+        return getTrackEffectiveSettings(settings, lesson.trackId).enabled;
+      })
+      .sort((a, b) => {
+        const orderDiff = getKursTrackMeta(a.trackId).order - getKursTrackMeta(b.trackId).order;
+        if (orderDiff !== 0) return orderDiff;
+        if (a.tur !== b.tur) return a.tur.localeCompare(b.tur);
+        return b.dars - a.dars;
+      });
+
+    for (const lesson of kursLessonsSorted) {
+      if (results.length >= INLINE_QUERY_MAX_RESULTS) break;
       if (!matchesKursLessonQuery(lesson, rawQuery)) continue;
-      const article = buildKursLessonInlineArticle(lesson, kursTimeSec, botUsername);
+      const trackTime = getTrackEffectiveSettings(settings, lesson.trackId).questionTimeSeconds;
+      const article = buildKursLessonInlineArticle(lesson, trackTime, botUsername);
       if (article) {
         results.push(article);
       }

@@ -24,19 +24,30 @@ import {
   isValidGroupMode,
   isValidDefaultGroupMode,
   isValidKursQuestionTimeSeconds,
+  isValidTrackQuestionTimeSeconds,
+  isValidPassThresholdPercent,
+  getTrackEffectiveSettings,
+  groupModeFromTrackId,
   normalizeAdminContact,
+  TrackSettings,
 } from "../settings/botSettings.js";
 import {
   setGroupShellMode,
   listKursParticipants,
   addKursParticipant,
-  updateKursParticipantBlockStatus,
+  updateKursParticipant,
   deleteKursParticipant,
 } from "../shell/shell.js";
 import {
   getKursDarslarAdminMeta,
+  getKursTracksSummary,
+  isValidKursContentType,
+  isValidKursTrackId,
+  KursContentType,
+  KursTrackId,
   reloadKursDarslar,
 } from "../kurs/kursRepository.js";
+import { uploadKursBankToFirestore } from "../kurs/yuklaScript.js";
 
 /**
  * Render kabi reverse proxy ortida mijozning haqiqiy IP manzilini xavfsiz olish:
@@ -416,7 +427,7 @@ export function createAdminRouter(
       return res.status(400).json({
         ok: false,
         error: "INVALID_GROUP_MODE",
-        message: "mode faqat 'asosiy', 'kurs' yoki 'ochiq_emas' bo'lishi mumkin.",
+        message: "mode faqat 'asosiy', 'kurs', 'kurs_k0_ch1', 'kurs_k0_ch2', 'kurs_org_0' yoki 'ochiq_emas' bo'lishi mumkin.",
       });
     }
 
@@ -580,6 +591,7 @@ export function createAdminRouter(
           adminContact: botSettings.adminContact,
           defaultGroupMode: botSettings.defaultGroupMode,
           kursQuestionTimeSeconds: botSettings.kursQuestionTimeSeconds,
+          tracks: botSettings.tracks,
           updatedAt: botSettings.updatedAt || null,
           defaultQuestionTimeSeconds: 20,
           botUsername: "jdakimyoquizbot",
@@ -603,6 +615,7 @@ export function createAdminRouter(
       adminContact?: string;
       defaultGroupMode?: "asosiy" | "ochiq_emas";
       kursQuestionTimeSeconds?: number;
+      tracks?: Partial<Record<KursTrackId, Partial<TrackSettings>>>;
     } = {};
 
     if (body.adminContact !== undefined) {
@@ -646,6 +659,63 @@ export function createAdminRouter(
       patch.kursQuestionTimeSeconds = parsedTime;
     }
 
+    if (body.tracks !== undefined) {
+      if (!body.tracks || typeof body.tracks !== "object" || Array.isArray(body.tracks)) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_TRACK_SETTINGS",
+          message: "tracks obyekti noto'g'ri formatda.",
+        });
+      }
+      const tracksPatch: Partial<Record<KursTrackId, Partial<TrackSettings>>> = {};
+      for (const [trackKey, trackVal] of Object.entries(body.tracks)) {
+        if (!isValidKursTrackId(trackKey)) {
+          return res.status(400).json({
+            ok: false,
+            error: "INVALID_TRACK_ID",
+            message: `Noto'g'ri kurs bo'limi ID: ${trackKey}`,
+          });
+        }
+        if (!trackVal || typeof trackVal !== "object") continue;
+        const tv = trackVal as Record<string, unknown>;
+        const tp: Partial<TrackSettings> = {};
+        if (tv.enabled !== undefined) {
+          if (typeof tv.enabled !== "boolean") {
+            return res.status(400).json({
+              ok: false,
+              error: "INVALID_TRACK_SETTINGS",
+              message: `${trackKey}.enabled boolean bo'lishi kerak.`,
+            });
+          }
+          tp.enabled = tv.enabled;
+        }
+        if (tv.questionTimeSeconds !== undefined) {
+          const qt = Number(tv.questionTimeSeconds);
+          if (!isValidTrackQuestionTimeSeconds(qt)) {
+            return res.status(400).json({
+              ok: false,
+              error: "INVALID_TRACK_SETTINGS",
+              message: `${trackKey}.questionTimeSeconds 15 dan 60 gacha butun son bo'lishi kerak.`,
+            });
+          }
+          tp.questionTimeSeconds = qt;
+        }
+        if (tv.passThresholdPercent !== undefined) {
+          const pt = Number(tv.passThresholdPercent);
+          if (!isValidPassThresholdPercent(pt)) {
+            return res.status(400).json({
+              ok: false,
+              error: "INVALID_TRACK_SETTINGS",
+              message: `${trackKey}.passThresholdPercent 50 dan 100 gacha butun son bo'lishi kerak.`,
+            });
+          }
+          tp.passThresholdPercent = pt;
+        }
+        tracksPatch[trackKey] = tp;
+      }
+      patch.tracks = tracksPatch;
+    }
+
     try {
       const updated = await updateBotSettings(patch);
       const adminSession = (req as any).adminSession;
@@ -683,11 +753,15 @@ export function createAdminRouter(
       : typeof req.query.search === "string"
       ? req.query.search
       : undefined;
+    const trackId =
+      typeof req.query.trackId === "string" && isValidKursTrackId(req.query.trackId)
+        ? req.query.trackId
+        : undefined;
     const page = typeof req.query.page === "string" ? parseInt(req.query.page, 10) : 1;
     const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
 
     try {
-      const data = await listKursParticipants({ search, page, limit });
+      const data = await listKursParticipants({ search, trackId, page, limit });
       return res.status(200).json({ ok: true, ...data });
     } catch (err: any) {
       return res.status(500).json({
@@ -710,6 +784,17 @@ export function createAdminRouter(
     }
 
     const ism = typeof req.body?.ism === "string" ? req.body.ism.trim() : "";
+    let tracks: KursTrackId[] | undefined;
+    if (req.body?.tracks !== undefined) {
+      if (!Array.isArray(req.body.tracks) || req.body.tracks.some((t: unknown) => !isValidKursTrackId(t))) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_TRACKS",
+          message: "tracks faqat ruxsat etilgan bo'lim ID laridan iborat massiv bo'lishi kerak (k0_ch1, k0_ch2, org_0).",
+        });
+      }
+      tracks = req.body.tracks;
+    }
 
     try {
       const adminSession = (req as any).adminSession;
@@ -718,11 +803,12 @@ export function createAdminRouter(
         userId,
         ism,
         qoshgan: "admin",
+        tracks,
       });
       await recordAuditLog({
         admin: adminName,
         action: "KURS_PARTICIPANT_ADD",
-        details: { userId, ism },
+        details: { userId, ism, tracks: participant.tracks },
       });
       return res.status(200).json({ ok: true, participant });
     } catch (err: any) {
@@ -744,7 +830,20 @@ export function createAdminRouter(
       });
     }
 
-    if (typeof req.body?.bloklangan !== "boolean") {
+    const body = req.body || {};
+    const hasBloklangan = body.bloklangan !== undefined;
+    const hasTracks = body.tracks !== undefined;
+    const hasIsm = body.ism !== undefined;
+
+    if (!hasBloklangan && !hasTracks && !hasIsm) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_BLOKLANGAN",
+        message: "Yangilash uchun bloklangan, tracks yoki ism maydonlaridan biri yuborilishi shart.",
+      });
+    }
+
+    if (hasBloklangan && typeof body.bloklangan !== "boolean") {
       return res.status(400).json({
         ok: false,
         error: "INVALID_BLOKLANGAN",
@@ -752,14 +851,38 @@ export function createAdminRouter(
       });
     }
 
+    if (hasTracks && (!Array.isArray(body.tracks) || body.tracks.some((t: unknown) => !isValidKursTrackId(t)))) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_TRACKS",
+        message: "tracks noto'g'ri formatda.",
+      });
+    }
+
+    if (hasIsm && typeof body.ism !== "string") {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_ISM",
+        message: "ism matn bo'lishi kerak.",
+      });
+    }
+
     try {
       const adminSession = (req as any).adminSession;
       const adminName = adminSession?.username || adminSession?.adminId || "admin";
-      const participant = await updateKursParticipantBlockStatus(userId, req.body.bloklangan);
+      const participant = await updateKursParticipant(userId, {
+        ...(hasBloklangan ? { bloklangan: body.bloklangan } : {}),
+        ...(hasTracks ? { tracks: body.tracks } : {}),
+        ...(hasIsm ? { ism: body.ism } : {}),
+      });
       await recordAuditLog({
         admin: adminName,
-        action: "KURS_PARTICIPANT_BLOCK_TOGGLE",
-        details: { userId, bloklangan: req.body.bloklangan },
+        action: hasTracks ? "KURS_PARTICIPANT_UPDATE" : "KURS_PARTICIPANT_BLOCK_TOGGLE",
+        details: {
+          userId,
+          ...(hasBloklangan ? { bloklangan: body.bloklangan } : {}),
+          ...(hasTracks ? { tracks: participant.tracks } : {}),
+        },
       });
       return res.status(200).json({ ok: true, participant });
     } catch (err: any) {
@@ -800,16 +923,118 @@ export function createAdminRouter(
     }
   });
 
-  // 9.2. Kurs darslar ro'yxati (javob kalitlari aslo qaytarilmaydi!) va qayta yuklash
-  router.get("/admin/kurs/darslar", requireAdminAuth, async (_req: Request, res: Response) => {
+  // 9.2. Kurs bo'limlari, darslar ro'yxati (javob kalitlari aslo qaytarilmaydi!) va qayta yuklash/yuklash
+  router.get("/admin/kurs/tracks", requireAdminAuth, async (_req: Request, res: Response) => {
     try {
-      const meta = await getKursDarslarAdminMeta();
+      const [meta, settings] = await Promise.all([
+        getKursDarslarAdminMeta(),
+        getBotSettings(),
+      ]);
+      const tracks = getKursTracksSummary().map((summary) => ({
+        ...summary,
+        groupMode: groupModeFromTrackId(summary.trackId),
+        settings: getTrackEffectiveSettings(settings, summary.trackId),
+      }));
+      return res.status(200).json({
+        ok: true,
+        tracks,
+        lastLoadedAt: meta.lastLoadedAt,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "KURS_TRACKS_FETCH_FAILED",
+        message: "Kurs bo'limlarini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  router.get("/admin/kurs/darslar", requireAdminAuth, async (req: Request, res: Response) => {
+    const trackId: KursTrackId | undefined =
+      typeof req.query.trackId === "string" && isValidKursTrackId(req.query.trackId)
+        ? req.query.trackId
+        : undefined;
+    const tur: KursContentType | undefined =
+      typeof req.query.tur === "string" && isValidKursContentType(req.query.tur)
+        ? req.query.tur
+        : undefined;
+
+    try {
+      const meta = await getKursDarslarAdminMeta({ trackId, tur });
       return res.status(200).json({ ok: true, ...meta });
     } catch (err: any) {
       return res.status(500).json({
         ok: false,
         error: "KURS_LESSONS_FETCH_FAILED",
         message: "Kurs darslarini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  router.post("/admin/kurs/yuklash", requireAdminAuth, async (req: Request, res: Response) => {
+    const body = req.body || {};
+    const trackId: KursTrackId | undefined =
+      body.trackId !== undefined && isValidKursTrackId(body.trackId) ? body.trackId : undefined;
+    const tur: KursContentType | undefined =
+      body.tur !== undefined && isValidKursContentType(body.tur) ? body.tur : undefined;
+    const darsNum = body.dars !== undefined ? Number(body.dars) : undefined;
+    const mavzu = typeof body.mavzu === "string" ? body.mavzu : undefined;
+    const papka = typeof body.papka === "string" ? body.papka : undefined;
+
+    if (body.trackId !== undefined && !trackId) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_TRACK_ID",
+        message: "trackId faqat k0_ch1, k0_ch2 yoki org_0 bo'lishi mumkin.",
+      });
+    }
+    if (body.tur !== undefined && !tur) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_CONTENT_TYPE",
+        message: "tur faqat dars, masala yoki nazorat bo'lishi mumkin.",
+      });
+    }
+
+    try {
+      const adminSession = (req as any).adminSession;
+      const adminName = adminSession?.username || adminSession?.adminId || "admin";
+      const uploadRes = await uploadKursBankToFirestore(body, {
+        trackId,
+        tur,
+        dars: Number.isFinite(darsNum) ? darsNum : undefined,
+        mavzu,
+        papka,
+      });
+      const reloadRes = await reloadKursDarslar();
+      const quizIds = uploadRes.validated.map((d) => d.quizId).filter(Boolean);
+
+      await recordAuditLog({
+        admin: adminName,
+        action: "KURS_LESSONS_UPLOAD",
+        details: {
+          uploadedLessons: uploadRes.uploadedLessons,
+          totalQuestions: uploadRes.totalQuestions,
+          totalExercises: uploadRes.totalExercises,
+          quizIds,
+        },
+      });
+
+      return res.status(200).json({
+        ok: true,
+        uploadedLessons: uploadRes.uploadedLessons,
+        totalQuestions: uploadRes.totalQuestions,
+        totalExercises: uploadRes.totalExercises,
+        quizIds,
+        lessonsCount: reloadRes.lessonsCount,
+        quizzesCount: reloadRes.quizzesCount,
+        reloadedAt: reloadRes.reloadedAt,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        ok: false,
+        error: "KURS_UPLOAD_FAILED",
+        message: err?.message || "Kurs testlarini yuklashda xatolik yuz berdi.",
       });
     }
   });

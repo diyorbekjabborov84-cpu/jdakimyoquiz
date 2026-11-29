@@ -56,6 +56,11 @@ export interface GroupModeCounts {
   asosiy: number;
   kurs: number;
   ochiq_emas: number;
+  trackCounts?: {
+    k0_ch1: number;
+    k0_ch2: number;
+    org_0: number;
+  };
 }
 
 export interface GroupsResult {
@@ -373,15 +378,33 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   const modeFilter = options.mode && isValidGroupMode(options.mode) ? options.mode : undefined;
 
   // Har bir rejim bo'yicha guruhlar sonini count() aggregation orqali hisoblash
-  const [asosiyCountSnap, kursCountSnap, ochiqEmasCountSnap] = await Promise.all([
+  const [
+    asosiyCountSnap,
+    kursLegacySnap,
+    kursCh1Snap,
+    kursCh2Snap,
+    kursOrgSnap,
+    ochiqEmasCountSnap,
+  ] = await Promise.all([
     groupsCol.where("mode", "==", "asosiy").count().get(),
     groupsCol.where("mode", "==", "kurs").count().get(),
+    groupsCol.where("mode", "==", "kurs_k0_ch1").count().get(),
+    groupsCol.where("mode", "==", "kurs_k0_ch2").count().get(),
+    groupsCol.where("mode", "==", "kurs_org_0").count().get(),
     groupsCol.where("mode", "==", "ochiq_emas").count().get(),
   ]);
+  const k0Ch1Count = kursLegacySnap.data().count + kursCh1Snap.data().count;
+  const k0Ch2Count = kursCh2Snap.data().count;
+  const org0Count = kursOrgSnap.data().count;
   const modeCounts: GroupModeCounts = {
     asosiy: asosiyCountSnap.data().count,
-    kurs: kursCountSnap.data().count,
+    kurs: k0Ch1Count + k0Ch2Count + org0Count,
     ochiq_emas: ochiqEmasCountSnap.data().count,
+    trackCounts: {
+      k0_ch1: k0Ch1Count,
+      k0_ch2: k0Ch2Count,
+      org_0: org0Count,
+    },
   };
 
   const q = options.query?.trim();

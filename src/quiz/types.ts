@@ -18,6 +18,10 @@ export interface Quiz {
   source?: string; // Savollar manbasi (masalan: "Bahora Nayimova slaydlaridan")
   author?: string; // Test yaratuvchisi ("@username", "Ism (@username)" yoki oddiy ism; bo'sh bo'lsa "@diyorbek_jabborov")
   bolim?: string; // Test bo'limi (masalan: "kolloid", "organik", "tarix", "dinshunoslik", "rus_tili", "boshqalar")
+  trackId?: "k0_ch1" | "k0_ch2" | "org_0"; // Yopiq kurs bo'limi (faqat kurs testlari uchun)
+  tur?: "dars" | "masala" | "nazorat"; // Kurs elementi turi
+  darsNumber?: number; // Dars / to'plam tartib raqami
+  passThresholdPercent?: number; // O'tish foizi chegarasi (masalan: 75 yoki 67)
 }
 
 export interface ParticipantScore {

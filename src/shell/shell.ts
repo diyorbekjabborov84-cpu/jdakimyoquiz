@@ -5,11 +5,30 @@ import {
   GroupShellMode,
   isValidGroupMode,
   getAdminContactUrl,
+  resolveTrackIdFromGroupMode,
 } from "../settings/botSettings.js";
+import {
+  ALL_KURS_TRACK_IDS,
+  KursTrackId,
+  normalizeKursTracksArray,
+} from "../kurs/kursCatalog.js";
 
 export type ShellResolution =
   | { shell: "asosiy" }
   | { shell: "kurs"; context: "group" | "private" }
+  | {
+      shell: "yopiq";
+      reason: "group_disabled" | "not_participant" | "blocked" | "check_error";
+    };
+
+export type TrackShellResolution =
+  | { shell: "asosiy" }
+  | {
+      shell: "kurs";
+      context: "group" | "private";
+      trackId: KursTrackId;
+      allowedTracks: KursTrackId[];
+    }
   | {
       shell: "yopiq";
       reason: "group_disabled" | "not_participant" | "blocked" | "check_error";
@@ -21,6 +40,7 @@ export interface KursParticipantRecord {
   qoshilgan: string;
   qoshgan: string;
   bloklangan: boolean;
+  tracks: KursTrackId[];
   updatedAt?: string;
 }
 
@@ -31,7 +51,11 @@ const CHECK_ERROR_CACHE_TTL_MS = 30_000; // 30 soniya (vaqtinchalik xatolar uchu
 const groupModeCache = new Map<number, { mode: GroupShellMode; expiresAt: number }>();
 const participantCache = new Map<
   number,
-  { status: "participant" | "not_participant" | "blocked" | "check_error"; expiresAt: number }
+  {
+    status: "participant" | "not_participant" | "blocked" | "check_error";
+    tracks: KursTrackId[];
+    expiresAt: number;
+  }
 >();
 
 // Guruh o'chirilgan (ochiq_emas) bo'lganda faqat bir marta ogohlantirish yuborish uchun
@@ -42,6 +66,13 @@ const loggedDeadKursGroups = new Set<number>();
 // Lokal/test muhiti uchun xotiradagi zaxira
 const memoryGroupModes = new Map<number, GroupShellMode>();
 const memoryParticipants = new Map<number, KursParticipantRecord>();
+
+const KURS_GROUP_MODES: readonly GroupShellMode[] = [
+  "kurs",
+  "kurs_k0_ch1",
+  "kurs_k0_ch2",
+  "kurs_org_0",
+] as const;
 
 export function invalidateGroupModeCache(chatId?: number): void {
   if (chatId !== undefined) {
@@ -113,7 +144,9 @@ export async function setGroupShellMode(
   mode: GroupShellMode
 ): Promise<{ chatId: number; mode: GroupShellMode; updatedAt: string }> {
   if (!isValidGroupMode(mode)) {
-    throw new Error("Noto'g'ri mode qiymati. Ruxsat etilgan: 'asosiy' | 'kurs' | 'ochiq_emas'.");
+    throw new Error(
+      "Noto'g'ri mode qiymati. Ruxsat etilgan: 'asosiy' | 'kurs' | 'kurs_k0_ch1' | 'kurs_k0_ch2' | 'kurs_org_0' | 'ochiq_emas'."
+    );
   }
 
   const updatedAt = new Date().toISOString();
@@ -171,55 +204,86 @@ function classifyDeadGroupError(err: any): "kicked" | "left" | "unknown" | null 
   return null;
 }
 
-async function getKursGroupChatIds(): Promise<number[]> {
+async function getKursGroupsByTrack(): Promise<Map<KursTrackId, number[]>> {
+  const byTrack = new Map<KursTrackId, number[]>();
+  const add = (trackId: KursTrackId, chatId: number) => {
+    const arr = byTrack.get(trackId) ?? [];
+    if (!arr.includes(chatId)) arr.push(chatId);
+    byTrack.set(trackId, arr);
+  };
+
   const db = getFirestoreDb();
   if (!db) {
-    const ids: number[] = [];
     for (const [chatId, mode] of memoryGroupModes.entries()) {
-      if (mode === "kurs") ids.push(chatId);
+      const trackId = resolveTrackIdFromGroupMode(mode);
+      if (trackId) add(trackId, chatId);
     }
-    return ids;
+    return byTrack;
   }
 
-  const snap = await db
-    .collection(FIRESTORE_COLLECTIONS.GROUPS)
-    .where("mode", "==", "kurs")
-    .get();
+  const snaps = await Promise.all(
+    KURS_GROUP_MODES.map((m) =>
+      db.collection(FIRESTORE_COLLECTIONS.GROUPS).where("mode", "==", m).get()
+    )
+  );
 
-  const ids: number[] = [];
-  for (const doc of snap.docs) {
-    const data = doc.data() || {};
-    if (data.status === "kicked" || data.status === "left" || data.status === "unknown") {
-      continue;
-    }
-    const id = Number(data.chatId ?? doc.id);
-    if (Number.isFinite(id) && id < 0) {
-      ids.push(id);
+  for (const snap of snaps) {
+    for (const doc of snap.docs) {
+      const data = doc.data() || {};
+      if (data.status === "kicked" || data.status === "left" || data.status === "unknown") {
+        continue;
+      }
+      const trackId = resolveTrackIdFromGroupMode(data.mode);
+      const id = Number(data.chatId ?? doc.id);
+      if (trackId && Number.isFinite(id) && id < 0) {
+        add(trackId, id);
+      }
     }
   }
-  return ids;
+
+  return byTrack;
 }
 
-export async function checkPrivateKursParticipation(
+function parseParticipantRecord(userId: number, d: Record<string, any>): KursParticipantRecord {
+  const tracks =
+    d.tracks !== undefined ? normalizeKursTracksArray(d.tracks, []) : (["k0_ch1"] as KursTrackId[]);
+  return {
+    userId: Number(d.userId ?? userId),
+    ism: typeof d.ism === "string" ? d.ism : "",
+    qoshilgan: typeof d.qoshilgan === "string" ? d.qoshilgan : "",
+    qoshgan: typeof d.qoshgan === "string" ? d.qoshgan : "admin",
+    bloklangan: Boolean(d.bloklangan),
+    tracks,
+    updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : undefined,
+  };
+}
+
+export async function resolvePrivateTrackAccess(
   ctx: Context,
   userId: number
-): Promise<"participant" | "not_participant" | "blocked" | "check_error"> {
+): Promise<{
+  status: "participant" | "not_participant" | "blocked" | "check_error";
+  tracks: KursTrackId[];
+}> {
   const now = Date.now();
   const cached = participantCache.get(userId);
   if (cached && now < cached.expiresAt) {
-    return cached.status;
+    return { status: cached.status, tracks: [...cached.tracks] };
   }
 
   const db = getFirestoreDb();
   if (!db && process.env.NODE_ENV === "production") {
     participantCache.set(userId, {
       status: "check_error",
+      tracks: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return "check_error";
+    return { status: "check_error", tracks: [] };
   }
 
-  // 1-qadam: kurs_ishtirokchilari/{userId} ni tekshirish (bloklangan: true ustunlik qiladi!)
+  const grantedTracks = new Set<KursTrackId>();
+
+  // 1-qadam: kurs_ishtirokchilari/{userId} ni tekshirish (bloklangan: true barcha kurslardan bloklaydi!)
   try {
     let record: KursParticipantRecord | undefined;
     if (db) {
@@ -230,13 +294,7 @@ export async function checkPrivateKursParticipation(
       if (docSnap.exists) {
         const d = docSnap.data() || {};
         if (!d.deleted) {
-          record = {
-            userId: Number(d.userId ?? userId),
-            ism: typeof d.ism === "string" ? d.ism : "",
-            qoshilgan: typeof d.qoshilgan === "string" ? d.qoshilgan : "",
-            qoshgan: typeof d.qoshgan === "string" ? d.qoshgan : "admin",
-            bloklangan: Boolean(d.bloklangan),
-          };
+          record = parseParticipantRecord(userId, d);
         }
       }
     } else {
@@ -247,153 +305,195 @@ export async function checkPrivateKursParticipation(
       if (record.bloklangan) {
         participantCache.set(userId, {
           status: "blocked",
+          tracks: [],
           expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
         });
-        return "blocked";
+        return { status: "blocked", tracks: [] };
       }
-      participantCache.set(userId, {
-        status: "participant",
-        expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
-      });
-      return "participant";
+      for (const tr of record.tracks) {
+        grantedTracks.add(tr);
+      }
     }
   } catch (err) {
     console.error(`[Shell] kurs_ishtirokchilari tekshirishda xatolik (userId: ${userId}):`, err);
     participantCache.set(userId, {
       status: "check_error",
+      tracks: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return "check_error";
+    return { status: "check_error", tracks: [] };
   }
 
-  // 2-qadam: mode === "kurs" bo'lgan guruhlarda getChatMember orqali a'zolikni tekshirish
-  let kursGroupIds: number[] = [];
-  try {
-    kursGroupIds = await getKursGroupChatIds();
-  } catch (err) {
-    console.error(`[Shell] Kurs guruhlarini olishda xatolik (userId: ${userId}):`, err);
+  // Agar foydalanuvchi barcha mavjud tracklarga allaqachon ega bo'lsa, Telegram API chaqiruvisiz qaytaramiz
+  const missingTracks = ALL_KURS_TRACK_IDS.filter((id) => !grantedTracks.has(id));
+  if (missingTracks.length === 0) {
+    const tracks = ALL_KURS_TRACK_IDS.filter((id) => grantedTracks.has(id));
     participantCache.set(userId, {
-      status: "check_error",
-      expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
-    });
-    return "check_error";
-  }
-
-  if (kursGroupIds.length === 0) {
-    participantCache.set(userId, {
-      status: "not_participant",
+      status: "participant",
+      tracks,
       expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
     });
-    return "not_participant";
+    return { status: "participant", tracks };
+  }
+
+  // 2-qadam: Yetishmagan tracklar uchun yopiq guruhlarda getChatMember orqali a'zolikni tekshirish
+  let groupsByTrack: Map<KursTrackId, number[]>;
+  try {
+    groupsByTrack = await getKursGroupsByTrack();
+  } catch (err) {
+    console.error(`[Shell] Kurs guruhlarini olishda xatolik (userId: ${userId}):`, err);
+    if (grantedTracks.size > 0) {
+      const tracks = ALL_KURS_TRACK_IDS.filter((id) => grantedTracks.has(id));
+      return { status: "participant", tracks };
+    }
+    participantCache.set(userId, {
+      status: "check_error",
+      tracks: [],
+      expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
+    });
+    return { status: "check_error", tracks: [] };
   }
 
   let hadApiError = false;
-  for (const groupChatId of kursGroupIds) {
-    try {
-      if (typeof ctx.api?.getChatMember !== "function") {
+  for (const trackId of missingTracks) {
+    const groupIds = groupsByTrack.get(trackId) ?? [];
+    for (const groupChatId of groupIds) {
+      try {
+        if (typeof ctx.api?.getChatMember !== "function") {
+          hadApiError = true;
+          continue;
+        }
+        const member = await ctx.api.getChatMember(groupChatId, userId);
+        if (isActiveChatMemberStatus(member)) {
+          grantedTracks.add(trackId);
+          break;
+        }
+      } catch (err: any) {
+        const desc = String(err?.description || err?.message || "").toLowerCase();
+        if (desc.includes("user not found") || desc.includes("participant_id_invalid")) {
+          continue;
+        }
+
+        const deadStatus = classifyDeadGroupError(err);
+        if (deadStatus) {
+          if (!loggedDeadKursGroups.has(groupChatId)) {
+            loggedDeadKursGroups.add(groupChatId);
+            console.warn(
+              `[Shell] Kurs guruhi (${groupChatId}) faol emas (${deadStatus}): ${err?.description || err?.message || err}`
+            );
+          }
+          if (db) {
+            const nowIso = new Date().toISOString();
+            await db
+              .collection(FIRESTORE_COLLECTIONS.GROUPS)
+              .doc(String(groupChatId))
+              .set(
+                {
+                  status: deadStatus,
+                  statusUpdatedAt: nowIso,
+                  updatedAt: nowIso,
+                },
+                { merge: true }
+              )
+              .catch((updateErr) => {
+                console.warn(
+                  `[Shell] Guruh (${groupChatId}) statusini yangilashda xatolik:`,
+                  updateErr
+                );
+              });
+          }
+          continue;
+        }
+
+        console.error(
+          `[Shell] getChatMember xatoligi (group: ${groupChatId}, user: ${userId}):`,
+          err
+        );
         hadApiError = true;
-        continue;
       }
-      const member = await ctx.api.getChatMember(groupChatId, userId);
-      if (isActiveChatMemberStatus(member)) {
-        participantCache.set(userId, {
-          status: "participant",
-          expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
-        });
-        return "participant";
-      }
-    } catch (err: any) {
-      // Agar foydalanuvchi guruhda umuman bo'lmagan bo'lsa (user not found / participant not found), bu oddiy a'zo emaslik
-      const desc = String(err?.description || err?.message || "").toLowerCase();
-      if (desc.includes("user not found") || desc.includes("participant_id_invalid")) {
-        continue;
-      }
-
-      // Guruhga oid doimiy xatolar: bot guruhda yo'q, chiqarilgan yoki guruh o'chgan/ko'chgan
-      const deadStatus = classifyDeadGroupError(err);
-      if (deadStatus) {
-        if (!loggedDeadKursGroups.has(groupChatId)) {
-          loggedDeadKursGroups.add(groupChatId);
-          console.warn(
-            `[Shell] Kurs guruhi (${groupChatId}) faol emas (${deadStatus}): ${err?.description || err?.message || err}`
-          );
-        }
-        if (db) {
-          const nowIso = new Date().toISOString();
-          await db
-            .collection(FIRESTORE_COLLECTIONS.GROUPS)
-            .doc(String(groupChatId))
-            .set(
-              {
-                status: deadStatus,
-                statusUpdatedAt: nowIso,
-                updatedAt: nowIso,
-              },
-              { merge: true }
-            )
-            .catch((updateErr) => {
-              console.warn(`[Shell] Guruh (${groupChatId}) statusini yangilashda xatolik:`, updateErr);
-            });
-        }
-        continue;
-      }
-
-      console.error(
-        `[Shell] getChatMember xatoligi (group: ${groupChatId}, user: ${userId}):`,
-        err
-      );
-      hadApiError = true;
     }
+  }
+
+  const tracks = ALL_KURS_TRACK_IDS.filter((id) => grantedTracks.has(id));
+  if (tracks.length > 0) {
+    participantCache.set(userId, {
+      status: "participant",
+      tracks,
+      expiresAt: now + (hadApiError ? CHECK_ERROR_CACHE_TTL_MS : PARTICIPANT_CACHE_TTL_MS),
+    });
+    return { status: "participant", tracks };
   }
 
   if (hadApiError) {
     participantCache.set(userId, {
       status: "check_error",
+      tracks: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return "check_error";
+    return { status: "check_error", tracks: [] };
   }
 
   participantCache.set(userId, {
     status: "not_participant",
+    tracks: [],
     expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
   });
-  return "not_participant";
+  return { status: "not_participant", tracks: [] };
+}
+
+export async function checkPrivateKursParticipation(
+  ctx: Context,
+  userId: number
+): Promise<"participant" | "not_participant" | "blocked" | "check_error"> {
+  const res = await resolvePrivateTrackAccess(ctx, userId);
+  return res.status;
 }
 
 /**
- * Inline query uchun (ctx.chat bo'lmaganda) foydalanuvchi kurs kartochkalarini
- * ko'ra olishini tekshirish. Fail-closed: xatolik bo'lsa false qaytaradi.
+ * Inline query (@jdakimyoquizbot ...) uchun foydalanuvchiga ruxsat etilgan kurs bo'limlari.
+ * Fail-closed: xatolik bo'lsa [] qaytaradi.
+ */
+export async function getUserAllowedKursTracksInInlineQuery(
+  ctx: Context,
+  userId?: number,
+  adminTelegramId?: string
+): Promise<KursTrackId[]> {
+  if (!userId || !Number.isInteger(userId) || userId <= 0) {
+    return [];
+  }
+
+  const configuredAdminId = (adminTelegramId ?? process.env.ADMIN_TELEGRAM_ID ?? "").trim();
+  if (configuredAdminId && String(userId) === configuredAdminId) {
+    return [...ALL_KURS_TRACK_IDS];
+  }
+
+  try {
+    const res = await resolvePrivateTrackAccess(ctx, userId);
+    return res.status === "participant" ? res.tracks : [];
+  } catch (err) {
+    console.error(`[Shell] Inline query ruxsat tekshiruvida xatolik (userId: ${userId}):`, err);
+    return [];
+  }
+}
+
+/**
+ * Eski boolean yordamchi — foydalanuvchi kamida bitta kursga ruxsati bormi.
  */
 export async function canUserAccessKursInInlineQuery(
   ctx: Context,
   userId?: number,
   adminTelegramId?: string
 ): Promise<boolean> {
-  if (!userId || !Number.isInteger(userId) || userId <= 0) {
-    return false;
-  }
-
-  const configuredAdminId = (adminTelegramId ?? process.env.ADMIN_TELEGRAM_ID ?? "").trim();
-  if (configuredAdminId && String(userId) === configuredAdminId) {
-    return true;
-  }
-
-  try {
-    const status = await checkPrivateKursParticipation(ctx, userId);
-    return status === "participant";
-  } catch (err) {
-    console.error(`[Shell] Inline query ruxsat tekshiruvida xatolik (userId: ${userId}):`, err);
-    return false;
-  }
+  const tracks = await getUserAllowedKursTracksInInlineQuery(ctx, userId, adminTelegramId);
+  return tracks.length > 0;
 }
 
 /**
- * Har qanday buyruq yoki callback kelganda qobiqni (shell) aniqlash:
- * - Guruhda: guruhning mode qiymatiga qarab ("asosiy" | "kurs" | "ochiq_emas")
- * - Shaxsiy chatda: foydalanuvchining kurs ishtirokchisi ekanligiga qarab
+ * Har qanday buyruq yoki callback kelganda qobiq va aniq kurs track'ini aniqlash:
+ * - Guruhda: guruhning mode qiymatiga qarab ("asosiy" | "kurs*" | "ochiq_emas")
+ * - Shaxsiy chatda: foydalanuvchining ruxsati bor kurs track'lariga qarab
  */
-export async function resolveShell(ctx: Context): Promise<ShellResolution> {
+export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolution> {
   const chatType = ctx.chat?.type;
   const chatId = ctx.chat?.id;
 
@@ -403,8 +503,14 @@ export async function resolveShell(ctx: Context): Promise<ShellResolution> {
     }
     try {
       const mode = await getGroupShellMode(chatId);
-      if (mode === "kurs") {
-        return { shell: "kurs", context: "group" };
+      const trackId = resolveTrackIdFromGroupMode(mode);
+      if (trackId) {
+        return {
+          shell: "kurs",
+          context: "group",
+          trackId,
+          allowedTracks: [trackId],
+        };
       }
       if (mode === "ochiq_emas") {
         return { shell: "yopiq", reason: "group_disabled" };
@@ -421,14 +527,33 @@ export async function resolveShell(ctx: Context): Promise<ShellResolution> {
     if (!userId) {
       return { shell: "yopiq", reason: "not_participant" };
     }
-    const status = await checkPrivateKursParticipation(ctx, userId);
-    if (status === "participant") {
-      return { shell: "kurs", context: "private" };
+    const access = await resolvePrivateTrackAccess(ctx, userId);
+    if (access.status === "participant" && access.tracks.length > 0) {
+      return {
+        shell: "kurs",
+        context: "private",
+        trackId: access.tracks[0],
+        allowedTracks: access.tracks,
+      };
     }
-    return { shell: "yopiq", reason: status };
+    return {
+      shell: "yopiq",
+      reason: access.status === "participant" ? "not_participant" : access.status,
+    };
   }
 
   return { shell: "yopiq", reason: "not_participant" };
+}
+
+/**
+ * Qat'iy eski ShellResolution ko'rinishi (mavjud testlar bilan to'liq moslik uchun).
+ */
+export async function resolveShell(ctx: Context): Promise<ShellResolution> {
+  const resolved = await resolveTrackShell(ctx);
+  if (resolved.shell === "kurs") {
+    return { shell: "kurs", context: resolved.context };
+  }
+  return resolved;
 }
 
 /**
@@ -521,6 +646,7 @@ export async function replyPrivateNotParticipant(
 
 export async function listKursParticipants(options?: {
   search?: string;
+  trackId?: KursTrackId;
   page?: number;
   limit?: number;
 }): Promise<{
@@ -543,30 +669,24 @@ export async function listKursParticipants(options?: {
         const d = doc.data() || {};
         return !d.deleted;
       })
-      .map((doc) => {
-        const d = doc.data() || {};
-        return {
-          userId: Number(d.userId ?? doc.id),
-          ism: typeof d.ism === "string" ? d.ism : "",
-          qoshilgan: typeof d.qoshilgan === "string" ? d.qoshilgan : "",
-          qoshgan: typeof d.qoshgan === "string" ? d.qoshgan : "admin",
-          bloklangan: Boolean(d.bloklangan),
-          updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : undefined,
-        };
-      });
+      .map((doc) => parseParticipantRecord(Number(doc.id), doc.data() || {}));
   } else {
-    all = Array.from(memoryParticipants.values()).map((r) => ({ ...r }));
+    all = Array.from(memoryParticipants.values()).map((r) => ({ ...r, tracks: [...r.tracks] }));
   }
 
   all.sort((a, b) => (b.qoshilgan || "").localeCompare(a.qoshilgan || ""));
 
-  const filtered = search
+  let filtered = search
     ? all.filter(
         (item) =>
           String(item.userId).includes(search) ||
           (item.ism || "").toLowerCase().includes(search)
       )
     : all;
+
+  if (options?.trackId) {
+    filtered = filtered.filter((item) => item.tracks.includes(options.trackId!));
+  }
 
   const total = filtered.length;
   const start = (page - 1) * limit;
@@ -579,6 +699,7 @@ export async function addKursParticipant(params: {
   userId: number;
   ism?: string;
   qoshgan?: string;
+  tracks?: KursTrackId[];
 }): Promise<KursParticipantRecord> {
   const userId = Number(params.userId);
   if (!Number.isInteger(userId) || userId <= 0) {
@@ -586,6 +707,7 @@ export async function addKursParticipant(params: {
   }
 
   const ism = typeof params.ism === "string" ? params.ism.trim().slice(0, 120) : "";
+  const tracks = normalizeKursTracksArray(params.tracks, ["k0_ch1"]);
   const nowIso = new Date().toISOString();
 
   const record: KursParticipantRecord = {
@@ -594,6 +716,7 @@ export async function addKursParticipant(params: {
     qoshilgan: nowIso,
     qoshgan: params.qoshgan || "admin",
     bloklangan: false,
+    tracks,
     updatedAt: nowIso,
   };
 
@@ -608,12 +731,12 @@ export async function addKursParticipant(params: {
   }
 
   invalidateParticipantCache(userId);
-  return { ...record };
+  return { ...record, tracks: [...record.tracks] };
 }
 
-export async function updateKursParticipantBlockStatus(
+export async function updateKursParticipant(
   userId: number,
-  bloklangan: boolean
+  patch: { bloklangan?: boolean; tracks?: KursTrackId[]; ism?: string }
 ): Promise<KursParticipantRecord> {
   const numId = Number(userId);
   if (!Number.isInteger(numId) || numId <= 0) {
@@ -627,31 +750,55 @@ export async function updateKursParticipantBlockStatus(
     const docRef = db.collection(FIRESTORE_COLLECTIONS.KURS_PARTICIPANTS).doc(String(numId));
     const snap = await docRef.get();
     const existing = snap.exists ? snap.data() || {} : {};
+    const existingTracks =
+      existing.tracks !== undefined
+        ? normalizeKursTracksArray(existing.tracks, [])
+        : (["k0_ch1"] as KursTrackId[]);
     const record: KursParticipantRecord = {
       userId: numId,
-      ism: typeof existing.ism === "string" ? existing.ism : "",
+      ism:
+        typeof patch.ism === "string"
+          ? patch.ism.trim().slice(0, 120)
+          : typeof existing.ism === "string"
+          ? existing.ism
+          : "",
       qoshilgan: typeof existing.qoshilgan === "string" ? existing.qoshilgan : nowIso,
       qoshgan: typeof existing.qoshgan === "string" ? existing.qoshgan : "admin",
-      bloklangan: Boolean(bloklangan),
+      bloklangan:
+        patch.bloklangan !== undefined ? Boolean(patch.bloklangan) : Boolean(existing.bloklangan),
+      tracks:
+        patch.tracks !== undefined ? normalizeKursTracksArray(patch.tracks, []) : existingTracks,
       updatedAt: nowIso,
     };
     await docRef.set(record, { merge: true });
     invalidateParticipantCache(numId);
-    return record;
+    return { ...record, tracks: [...record.tracks] };
   }
 
   const existing = memoryParticipants.get(numId);
   const record: KursParticipantRecord = {
     userId: numId,
-    ism: existing?.ism || "",
+    ism: typeof patch.ism === "string" ? patch.ism.trim().slice(0, 120) : existing?.ism || "",
     qoshilgan: existing?.qoshilgan || nowIso,
     qoshgan: existing?.qoshgan || "admin",
-    bloklangan: Boolean(bloklangan),
+    bloklangan:
+      patch.bloklangan !== undefined ? Boolean(patch.bloklangan) : Boolean(existing?.bloklangan),
+    tracks:
+      patch.tracks !== undefined
+        ? normalizeKursTracksArray(patch.tracks, [])
+        : existing?.tracks || ["k0_ch1"],
     updatedAt: nowIso,
   };
   memoryParticipants.set(numId, record);
   invalidateParticipantCache(numId);
-  return { ...record };
+  return { ...record, tracks: [...record.tracks] };
+}
+
+export async function updateKursParticipantBlockStatus(
+  userId: number,
+  bloklangan: boolean
+): Promise<KursParticipantRecord> {
+  return updateKursParticipant(userId, { bloklangan });
 }
 
 export async function deleteKursParticipant(userId: number): Promise<boolean> {

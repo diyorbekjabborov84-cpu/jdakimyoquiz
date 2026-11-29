@@ -1,16 +1,18 @@
 import { Context } from "grammy";
 import {
-  resolveShell,
+  resolveTrackShell,
   replyGroupDisabledOnce,
   replyPrivateNotParticipant,
 } from "../../shell/shell.js";
+import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
+import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
 
 /**
  * /help buyrug'i uchun handler — qobiqqa mos qo'llanmani qaytaradi
  */
 export async function handleHelp(ctx: Context): Promise<void> {
   if (ctx.chat?.type) {
-    const shell = await resolveShell(ctx);
+    const shell = await resolveTrackShell(ctx);
     if (shell.shell === "yopiq") {
       if (shell.reason === "group_disabled") {
         await replyGroupDisabledOnce(ctx);
@@ -21,17 +23,27 @@ export async function handleHelp(ctx: Context): Promise<void> {
     }
 
     if (shell.shell === "kurs") {
+      const settings = await getBotSettings();
+      const trackMeta = getKursTrackMeta(shell.trackId);
+      const trackCfg = getTrackEffectiveSettings(settings, shell.trackId);
+      const courseLabel =
+        shell.allowedTracks.length > 1
+          ? shell.allowedTracks.map((id) => getKursTrackMeta(id).shortTitle).join(", ")
+          : shell.trackId === "k0_ch1"
+          ? "«Kimyo 0 dan» kursi"
+          : `«${trackMeta.title}»`;
+
       await ctx.reply(
-        `📖 <b>Qo'llanma («Kimyo 0 dan» kursi):</b>\n\n` +
+        `📖 <b>Qo'llanma (${courseLabel}):</b>\n\n` +
           `<b>Asosiy buyruqlar:</b>\n` +
           `/start yoki /quiz — Kurs darslari bo‘yicha testlar menyusi\n` +
           `/resume — To'xtagan (pauzadagi) testni davom ettirish\n` +
           `/stop — Faol testni to'xtatish\n` +
           `/help — Ushbu yordam oynasini ko'rsatish\n\n` +
           `<b>Qoidalar:</b>\n` +
-          `1. Har bir dars testida savollar va variantlar tasodifiy aralashtiriladi.\n` +
-          `2. Har bir savolga 30 soniya vaqt beriladi.\n` +
-          `3. Shaxsiy chatda 9/12 dan past natija bo‘lsa, dars videosini qayta ko‘rish tavsiya etiladi.`,
+          `1. Har bir testda savollar va variantlar tasodifiy aralashtiriladi.\n` +
+          `2. Har bir savolga ${trackCfg.questionTimeSeconds} soniya vaqt beriladi.\n` +
+          `3. Shaxsiy chatda ${trackCfg.passThresholdPercent}% dan past natija bo‘lsa, mavzuni qayta ko‘rish tavsiya etiladi.`,
         { parse_mode: "HTML" }
       );
       return;
