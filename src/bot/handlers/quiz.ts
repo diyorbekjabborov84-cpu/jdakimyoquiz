@@ -173,8 +173,9 @@ export async function startQuizById(
     }
 
     const kursTimeSec = trackSettings.questionTimeSeconds || 25;
-    const passThresholdPercent =
-      loadedItem.otishChegarasiFoiz ?? trackSettings.passThresholdPercent;
+    const passThresholdPercent = loadedItem.hasCustomPassThreshold
+      ? loadedItem.otishChegarasiFoiz
+      : trackSettings.passThresholdPercent;
     quiz = {
       ...baseKursQuiz,
       trackId: parsedKurs.trackId,
@@ -303,6 +304,12 @@ export async function handleResumeQuizCommand(ctx: Context): Promise<void> {
         await ctx.reply(`⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`);
         return;
       }
+      const settings = await getBotSettings();
+      if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
+        const trackMeta = getKursTrackMeta(parsedKurs.trackId);
+        await ctx.reply(`⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`);
+        return;
+      }
     }
     if (shell.shell === "asosiy" && parsedKurs) {
       await ctx.reply("⚠️ Kurs testini asosiy guruhda davom ettirib bo'lmaydi.");
@@ -386,6 +393,15 @@ export async function handleResumeQuizCallback(ctx: Context): Promise<void> {
         const groupMeta = getKursTrackMeta(shell.trackId);
         await ctx.answerCallbackQuery({
           text: `⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`,
+          show_alert: true,
+        });
+        return;
+      }
+      const settings = await getBotSettings();
+      if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
+        const trackMeta = getKursTrackMeta(parsedKurs.trackId);
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`,
           show_alert: true,
         });
         return;

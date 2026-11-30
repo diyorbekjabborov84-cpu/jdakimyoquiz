@@ -846,12 +846,22 @@ export function createAdminRouter(
       typeof req.query.trackId === "string" && isValidKursTrackId(req.query.trackId)
         ? req.query.trackId
         : undefined;
-    const page = typeof req.query.page === "string" ? parseInt(req.query.page, 10) : 1;
+    const pageFromQuery = typeof req.query.page === "string" ? parseInt(req.query.page, 10) : NaN;
+    const pageFromCursor =
+      typeof req.query.cursor === "string" ? parseInt(req.query.cursor, 10) : NaN;
+    const page =
+      Number.isFinite(pageFromQuery) && pageFromQuery > 0
+        ? pageFromQuery
+        : Number.isFinite(pageFromCursor) && pageFromCursor > 0
+        ? pageFromCursor
+        : 1;
     const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
 
     try {
       const data = await listKursParticipants({ search, trackId, page, limit });
-      return res.status(200).json({ ok: true, ...data });
+      const hasMore = data.page * data.limit < data.total;
+      const nextCursor = hasMore ? String(data.page + 1) : null;
+      return res.status(200).json({ ok: true, ...data, hasMore, nextCursor });
     } catch (err: any) {
       return res.status(500).json({
         ok: false,

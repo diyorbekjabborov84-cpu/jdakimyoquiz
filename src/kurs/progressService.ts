@@ -696,9 +696,21 @@ export async function getStudentProgressReport(
   }
   for (const [key, snap] of rawAggMap.entries()) {
     const existing = itemSnapshotMap.get(key);
-    if (!existing || snap.attempts > existing.attempts) {
+    if (!existing) {
       itemSnapshotMap.set(key, snap);
+      continue;
     }
+    const useNewerRaw = snap.lastSolvedAt >= existing.lastSolvedAt;
+    itemSnapshotMap.set(key, {
+      attempts: Math.max(existing.attempts, snap.attempts),
+      bestScore: Math.max(existing.bestScore, snap.bestScore),
+      bestPercentage: Math.max(existing.bestPercentage, snap.bestPercentage),
+      lastScore: useNewerRaw ? snap.lastScore : existing.lastScore,
+      lastTotalQuestions: useNewerRaw ? snap.lastTotalQuestions : existing.lastTotalQuestions,
+      lastPercentage: useNewerRaw ? snap.lastPercentage : existing.lastPercentage,
+      passed: existing.passed || snap.passed,
+      lastSolvedAt: useNewerRaw ? snap.lastSolvedAt : existing.lastSolvedAt,
+    });
   }
 
   const filteredAttempts = rawResultAttempts.filter((a) => {

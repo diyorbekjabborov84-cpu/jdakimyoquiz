@@ -537,6 +537,41 @@ async function runTests() {
   await handleMenuCallback(ctxBulkHist as any);
   assert.ok(ctxBulkHist.edits[0].text.includes("(55 ta)"));
 
+  // 6. Kross-bosqich: admin passThresholdPercent sozlamasi oddiy darsga ta'sir qilishi, custom nazorat esa saqlanishi
+  await uploadKursBankToFirestore(
+    {
+      dars: 1,
+      nomi: "1-nazorat (Custom 60%)",
+      otish_chegarasi_foiz: 60,
+      savollar: makeQuestions("s_k1n1", 4),
+    },
+    { trackId: "k0_ch1", tur: "nazorat" }
+  );
+  await loadKursDarslarFromFirestore();
+  await updateBotSettings({ tracks: { k0_ch1: { passThresholdPercent: 90 }, org_0: { enabled: true } } });
+
+  const { quizManager: globalQm } = await import("../src/quiz/quizManager.js");
+  await startQuizById(makeCtx({ chatId: freshUser, chatType: "private", userId: freshUser, api }) as any, "KURS_D01");
+  assert.equal(globalQm.getSession(freshUser)?.quiz.passThresholdPercent, 90);
+  await globalQm.stopQuiz(freshUser, api);
+
+  await startQuizById(makeCtx({ chatId: freshUser, chatType: "private", userId: freshUser, api }) as any, "KURS_N01");
+  assert.equal(globalQm.getSession(freshUser)?.quiz.passThresholdPercent, 60);
+  await globalQm.stopQuiz(freshUser, api);
+
+  // Disabled track pauzadagi sessiyani /resume orqali ham davom ettirmasligi shart
+  const { handleResumeQuizCommand } = await import("../src/bot/handlers/quiz.js");
+  await startQuizById(makeCtx({ chatId: freshUser, chatType: "private", userId: freshUser, api }) as any, "ORG0_D01");
+  const pauseTarget = globalQm.getSession(freshUser)!;
+  clearTimeout(pauseTarget.timer!);
+  pauseTarget.timer = null;
+  pauseTarget.status = "paused";
+  await updateBotSettings({ tracks: { org_0: { enabled: false } } });
+  const ctxBlockedResume = makeCtx({ chatId: freshUser, chatType: "private", userId: freshUser, api });
+  await handleResumeQuizCommand(ctxBlockedResume as any);
+  assert.ok(ctxBlockedResume.replies[0]?.text?.includes("vaqtincha yopiq"));
+  await globalQm.stopQuiz(freshUser, api);
+
   clearKursDarslarForTest();
   resetShellStateForTest();
   resetBotSettingsState();

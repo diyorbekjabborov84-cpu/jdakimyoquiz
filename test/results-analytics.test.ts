@@ -644,6 +644,66 @@ async function runTests() {
   assert.equal(pagedAnalytics.kpis.totalParticipants, 208); // 3 ta oldingi + 205 ta yangi
   assert.ok(pagedAnalytics.participantRankings.some((p) => p.userId === 9204));
 
+  // 7. Admin ishtirokchilar cursor/hasMore mosligi va kurs_progress merge himoyasi
+  const cursorPage2 = await reqJson("/api/admin/kurs/ishtirokchilar?limit=2&cursor=2");
+  assert.equal(cursorPage2.status, 200);
+  assert.equal(cursorPage2.data.page, 2);
+  assert.equal(cursorPage2.data.hasMore, true);
+  assert.equal(cursorPage2.data.nextCursor, "3");
+  assert.equal(cursorPage2.data.items.length, 2);
+
+  await mockDb.collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS).doc("7099").set({
+    userId: 7099,
+    firstName: "Merge Sinov",
+    username: null,
+    lastActivityAt: new Date().toISOString(),
+    lastPrivateAt: new Date().toISOString(),
+    lastGroupAt: null,
+    items: {
+      "private:KURS_D01": {
+        quizId: "KURS_D01",
+        quizTitle: "1-dars",
+        trackId: "k0_ch1",
+        tur: "dars",
+        darsNumber: 1,
+        scope: "private",
+        attemptsCount: 1,
+        bestScore: 2,
+        bestPercentage: 50,
+        lastScore: 2,
+        lastTotalQuestions: 4,
+        lastPercentage: 50,
+        lastTimeMs: 9000,
+        passed: false,
+        firstSolvedAt: "2026-11-29T10:00:00.000Z",
+        lastSolvedAt: "2026-11-29T10:00:00.000Z",
+        lastSessionId: "s_merge_old",
+      },
+    },
+    processedSessionIds: ["s_merge_old"],
+    updatedAt: "2026-11-29T10:00:00.000Z",
+  });
+  await mockDb.collection(FIRESTORE_COLLECTIONS.RESULTS).doc("s_merge_new_7099").set({
+    sessionId: "s_merge_new",
+    quizId: "KURS_D01",
+    chatId: 7099,
+    scope: "private",
+    trackId: "k0_ch1",
+    userId: 7099,
+    firstName: "Merge Sinov",
+    score: 4,
+    totalQuestions: 4,
+    percentage: 100,
+    passed: true,
+    totalTimeMs: 6000,
+    createdAt: "2026-11-30T10:00:00.000Z",
+  });
+  const mergeReport = await getStudentProgressReport(7099);
+  const mergedD1 = mergeReport.moduleMatrix.find((m) => m.quizId === "KURS_D01")?.private;
+  assert.equal(mergedD1?.attempts, 1);
+  assert.equal(mergedD1?.bestPercentage, 100);
+  assert.equal(mergedD1?.passed, true);
+
   await new Promise<void>((resolve) => server.close(() => resolve()));
   clearKursDarslarForTest();
   resetShellStateForTest();

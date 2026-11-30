@@ -70,6 +70,7 @@ export interface LoadedKursLesson {
   mavzu: string;
   papka?: string;
   otishChegarasiFoiz: number;
+  hasCustomPassThreshold?: boolean;
   testlarSoni: number;
   mashqlarSoni: number;
   updatedAt: string | null;
@@ -590,7 +591,9 @@ function buildLoadedLessonEntry(d: RawKursDars): LoadedKursLesson {
   const tur: KursContentType = d.tur && isValidKursContentType(d.tur) ? d.tur : "dars";
   const trackMeta = getKursTrackMeta(trackId);
   const normalizedMashqlar = normalizeKursMashqlar(d.mashqlar, d.dars);
-  const passPercent = d.otishChegarasiFoiz ?? trackMeta.defaultPassPercent;
+  const hasCustomPassThreshold =
+    typeof d.otishChegarasiFoiz === "number" && Number.isFinite(d.otishChegarasiFoiz);
+  const passPercent = hasCustomPassThreshold ? d.otishChegarasiFoiz! : trackMeta.defaultPassPercent;
   const normalizedRaw: RawKursDars = {
     ...d,
     trackId,
@@ -608,6 +611,7 @@ function buildLoadedLessonEntry(d: RawKursDars): LoadedKursLesson {
     mavzu: d.mavzu,
     papka: d.papka,
     otishChegarasiFoiz: passPercent,
+    hasCustomPassThreshold,
     testlarSoni: quiz ? quiz.questions.length : 0,
     mashqlarSoni: normalizedMashqlar.length,
     updatedAt: d.updatedAt || null,
