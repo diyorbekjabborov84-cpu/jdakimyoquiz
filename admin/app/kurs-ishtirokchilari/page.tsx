@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import SessionWarmupBanner from "@/components/SessionWarmupBanner";
 import { useAdminSession } from "@/lib/useAdminSession";
+import { getTrackUiMeta, KURS_TRACKS_UI, KursTrackId } from "@/lib/kursMeta";
 
 interface KursParticipant {
   userId: number | string;
@@ -14,6 +16,7 @@ interface KursParticipant {
   qoshgan?: string;
   manba?: "guruh" | "admin";
   bloklangan: boolean;
+  tracks?: KursTrackId[];
   qoshilgan?: string;
   qoshilganVaqt?: string;
 }
@@ -37,12 +40,20 @@ export default function KursIshtirokchilariPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [trackFilter, setTrackFilter] = useState<"" | KursTrackId>("");
 
   // Qo'shish formasi
   const [newUserId, setNewUserId] = useState("");
   const [newIsm, setNewIsm] = useState("");
+  const [newTracks, setNewTracks] = useState<KursTrackId[]>(["k0_ch1"]);
   const [adding, setAdding] = useState(false);
   const [actionUserId, setActionUserId] = useState<string | null>(null);
+
+  // Bo'limlarni tahrirlash modali
+  const [editingItem, setEditingItem] = useState<KursParticipant | null>(null);
+  const [editIsm, setEditIsm] = useState("");
+  const [editTracks, setEditTracks] = useState<KursTrackId[]>(["k0_ch1"]);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -51,7 +62,11 @@ export default function KursIshtirokchilariPage() {
   const searchSeqRef = useRef<number>(0);
   const isInitialMount = useRef<boolean>(true);
 
-  const fetchParticipants = async (query: string, cursor?: string | null) => {
+  const fetchParticipants = async (
+    query: string,
+    selectedTrack: "" | KursTrackId,
+    cursor?: string | null
+  ) => {
     if (cursor) {
       setLoadingMore(true);
     } else {
@@ -70,6 +85,7 @@ export default function KursIshtirokchilariPage() {
     try {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
+      if (selectedTrack) params.set("trackId", selectedTrack);
       if (cursor) params.set("cursor", cursor);
       const queryString = params.toString();
       const url = queryString
@@ -119,7 +135,7 @@ export default function KursIshtirokchilariPage() {
 
     if (isInitialMount.current) {
       isInitialMount.current = false;
-      fetchParticipants(searchTerm, null);
+      fetchParticipants(searchTerm, trackFilter, null);
       return;
     }
 
@@ -127,11 +143,11 @@ export default function KursIshtirokchilariPage() {
       setParticipants([]);
       setNextCursor(null);
       setHasMore(false);
-      fetchParticipants(searchTerm, null);
+      fetchParticipants(searchTerm, trackFilter, null);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [isReady, searchTerm]);
+  }, [isReady, searchTerm, trackFilter]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     abortControllerRef.current?.abort();
@@ -145,11 +161,35 @@ export default function KursIshtirokchilariPage() {
     setSearchTerm(e.target.value);
   };
 
+  const handleTrackFilterChange = (nextTrack: "" | KursTrackId) => {
+    if (nextTrack === trackFilter) return;
+    abortControllerRef.current?.abort();
+    searchSeqRef.current++;
+    setParticipants([]);
+    setNextCursor(null);
+    setHasMore(false);
+    setTotalCount(null);
+    setLoadingMore(false);
+    setLoading(true);
+    setTrackFilter(nextTrack);
+  };
+
+  const toggleTrackInList = (list: KursTrackId[], trackId: KursTrackId): KursTrackId[] => {
+    if (list.includes(trackId)) {
+      return list.filter((t) => t !== trackId);
+    }
+    return [...list, trackId];
+  };
+
   const handleAddParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedId = newUserId.trim();
     if (!/^\d+$/.test(trimmedId)) {
       setError("Telegram User ID faqat musbat raqamlardan iborat bo'lishi kerak.");
+      return;
+    }
+    if (newTracks.length === 0) {
+      setError("Kamida bitta kurs bo'limini tanlang.");
       return;
     }
 
@@ -164,6 +204,7 @@ export default function KursIshtirokchilariPage() {
         body: JSON.stringify({
           userId: trimmedId,
           ism: newIsm.trim() || undefined,
+          tracks: newTracks,
         }),
       });
 
@@ -177,7 +218,7 @@ export default function KursIshtirokchilariPage() {
         setNewUserId("");
         setNewIsm("");
         setSuccessMsg(`Ishtirokchi (${trimmedId}) muvaffaqiyatli qo'shildi.`);
-        fetchParticipants(searchTerm, null);
+        fetchParticipants(searchTerm, trackFilter, null);
       } else {
         setError(data.message || "Ishtirokchini qo'shishda xatolik yuz berdi.");
       }
@@ -185,6 +226,63 @@ export default function KursIshtirokchilariPage() {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
     } finally {
       setAdding(false);
+    }
+  };
+
+  const openEditModal = (item: KursParticipant) => {
+    setEditingItem(item);
+    setEditIsm(item.ism || "");
+    setEditTracks(
+      Array.isArray(item.tracks) && item.tracks.length > 0 ? [...item.tracks] : ["k0_ch1"]
+    );
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    if (editTracks.length === 0) {
+      setError("Ishtirokchi uchun kamida bitta kurs bo'limi belgilangan bo'lishi kerak.");
+      return;
+    }
+
+    const userIdStr = String(editingItem.userId);
+    setSavingEdit(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(`/api/kurs/ishtirokchilar/${encodeURIComponent(userIdStr)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ism: editIsm.trim(),
+          tracks: editTracks,
+        }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setParticipants((prev) =>
+          prev
+            .map((p) =>
+              String(p.userId) === userIdStr
+                ? { ...p, ism: data.participant?.ism ?? editIsm.trim(), tracks: editTracks }
+                : p
+            )
+            .filter((p) => !trackFilter || (p.tracks || ["k0_ch1"]).includes(trackFilter))
+        );
+        setSuccessMsg(`Ishtirokchi (${userIdStr}) ma'lumotlari va kurs bo'limlari yangilandi.`);
+        setEditingItem(null);
+      } else {
+        setError(data.message || "Ma'lumotlarni saqlashda xatolik yuz berdi.");
+      }
+    } catch {
+      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -202,14 +300,11 @@ export default function KursIshtirokchilariPage() {
     setSuccessMsg(null);
 
     try {
-      const res = await fetch(
-        `/api/kurs/ishtirokchilar/${encodeURIComponent(userIdStr)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bloklangan: nextBlocked }),
-        }
-      );
+      const res = await fetch(`/api/kurs/ishtirokchilar/${encodeURIComponent(userIdStr)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bloklangan: nextBlocked }),
+      });
 
       if (res.status === 401) {
         router.push("/login");
@@ -248,12 +343,9 @@ export default function KursIshtirokchilariPage() {
     setSuccessMsg(null);
 
     try {
-      const res = await fetch(
-        `/api/kurs/ishtirokchilar/${encodeURIComponent(userIdStr)}`,
-        {
-          method: "DELETE",
-        }
-      );
+      const res = await fetch(`/api/kurs/ishtirokchilar/${encodeURIComponent(userIdStr)}`, {
+        method: "DELETE",
+      });
 
       if (res.status === 401) {
         router.push("/login");
@@ -309,15 +401,19 @@ export default function KursIshtirokchilariPage() {
             maxRetries={maxRetries}
             onRetry={retrySession}
           />
-          {/* Izoh va qo'shish formasi */}
+
+          {/* Qo'shish formasi */}
           <div className="content-card" style={{ marginBottom: "1.5rem" }}>
             <div className="card-header">
               <div>
                 <h3 className="card-title">🎓 Qo&apos;shimcha ishtirokchi qo&apos;shish</h3>
                 <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  ℹ️ <b>Izoh:</b> Kurs guruhining a&apos;zolari avtomatik ruxsat oladi, bu ro&apos;yxat qo&apos;shimcha va istisnolar uchun.
+                  ℹ️ <b>Izoh:</b> Kurs guruhi a&apos;zolari o&apos;z bo&apos;limiga avtomatik ruxsat oladi; bu ro&apos;yxat qo&apos;shimcha ruxsat va natija monitoringi uchun.
                 </p>
               </div>
+              <Link href="/kurs-analitika" className="btn btn-outline" style={{ fontSize: "0.8rem" }}>
+                📈 Kurs analitikasi & Passivlar
+              </Link>
             </div>
 
             <form
@@ -325,48 +421,80 @@ export default function KursIshtirokchilariPage() {
               style={{
                 padding: "1.25rem",
                 display: "flex",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-                alignItems: "flex-end",
+                flexDirection: "column",
+                gap: "1rem",
               }}
             >
-              <div style={{ flex: "1 1 220px" }}>
-                <label className="form-label" htmlFor="newUserId">
-                  Telegram User ID *
-                </label>
-                <input
-                  id="newUserId"
-                  type="text"
-                  className="form-input"
-                  placeholder="Masalan: 123456789"
-                  value={newUserId}
-                  onChange={(e) => setNewUserId(e.target.value)}
-                  required
-                />
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "flex-end" }}>
+                <div style={{ flex: "1 1 200px" }}>
+                  <label className="form-label" htmlFor="newUserId">
+                    Telegram User ID *
+                  </label>
+                  <input
+                    id="newUserId"
+                    type="text"
+                    className="form-input"
+                    placeholder="Masalan: 123456789"
+                    value={newUserId}
+                    onChange={(e) => setNewUserId(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div style={{ flex: "1 1 240px" }}>
+                  <label className="form-label" htmlFor="newIsm">
+                    Ism / Izoh (ixtiyoriy)
+                  </label>
+                  <input
+                    id="newIsm"
+                    type="text"
+                    className="form-input"
+                    placeholder="Masalan: Alisher Karimov"
+                    value={newIsm}
+                    onChange={(e) => setNewIsm(e.target.value)}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={adding}
+                  style={{ height: "40px" }}
+                >
+                  {adding ? "⏳ Qo'shilmoqda..." : "➕ Ro'yxatga qo'shish"}
+                </button>
               </div>
 
-              <div style={{ flex: "1 1 260px" }}>
-                <label className="form-label" htmlFor="newIsm">
-                  Ism / Izoh (ixtiyoriy)
-                </label>
-                <input
-                  id="newIsm"
-                  type="text"
-                  className="form-input"
-                  placeholder="Masalan: Alisher Karimov"
-                  value={newIsm}
-                  onChange={(e) => setNewIsm(e.target.value)}
-                />
+              <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+                <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  Ruxsat beriladigan kurslar:
+                </span>
+                {KURS_TRACKS_UI.map((tr) => (
+                  <label
+                    key={tr.id}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.4rem",
+                      cursor: "pointer",
+                      fontSize: "0.82rem",
+                      background: "var(--bg-primary)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: "var(--radius-sm)",
+                      padding: "0.35rem 0.65rem",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={newTracks.includes(tr.id)}
+                      onChange={() => setNewTracks((prev) => toggleTrackInList(prev, tr.id))}
+                    />
+                    <span>
+                      {tr.icon} {tr.shortTitle}
+                    </span>
+                  </label>
+                ))}
               </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={adding}
-                style={{ height: "42px" }}
-              >
-                {adding ? "⏳ Qo'shilmoqda..." : "➕ Ro'yxatga qo'shish"}
-              </button>
             </form>
           </div>
 
@@ -378,11 +506,11 @@ export default function KursIshtirokchilariPage() {
             <div className="card-header">
               <div>
                 <h3 className="card-title">
-                  Qo&apos;shimcha va istisno ishtirokchilar
+                  Kurs ishtirokchilari
                   {totalCount !== null ? ` (Jami: ${totalCount})` : ` (${participants.length}${hasMore ? "+" : ""})`}
                 </h3>
                 <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                  Admin tomonidan qo&apos;shilgan yoki shaxsiy chatdan bloklangan foydalanuvchilar
+                  Har bir o&apos;quvchining kurs bo&apos;limlari, shaxsiy va guruh natijalari profili
                 </p>
               </div>
 
@@ -390,7 +518,7 @@ export default function KursIshtirokchilariPage() {
                 <span className="search-icon">🔍</span>
                 <input
                   type="text"
-                  placeholder="Telegram ID bo'yicha qidiruv..."
+                  placeholder="ID yoki ism bo'yicha qidiruv..."
                   value={searchTerm}
                   onChange={handleSearchChange}
                   className="search-input"
@@ -399,15 +527,38 @@ export default function KursIshtirokchilariPage() {
               </div>
             </div>
 
+            <div className="filter-strip">
+              <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Bo&apos;lim:</span>
+              <button
+                type="button"
+                onClick={() => handleTrackFilterChange("")}
+                className={`btn ${trackFilter === "" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.78rem", padding: "0.35rem 0.75rem" }}
+              >
+                Barchasi
+              </button>
+              {KURS_TRACKS_UI.map((tr) => (
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() => handleTrackFilterChange(tr.id)}
+                  className={`btn ${trackFilter === tr.id ? "btn-primary" : "btn-outline"}`}
+                  style={{ fontSize: "0.78rem", padding: "0.35rem 0.75rem" }}
+                >
+                  {tr.icon} {tr.shortTitle}
+                </button>
+              ))}
+            </div>
+
             <div className="table-responsive">
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>Ism</th>
                     <th>Telegram ID</th>
-                    <th>Manba</th>
+                    <th>Kurs Bo&apos;limlari</th>
                     <th>Holati</th>
-                    <th>Qo&apos;shilgan vaqt</th>
+                    <th>Qo&apos;shilgan</th>
                     <th>Amallar</th>
                   </tr>
                 </thead>
@@ -421,16 +572,19 @@ export default function KursIshtirokchilariPage() {
                   ) : participants.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: "center", padding: "2.5rem", color: "var(--text-muted)" }}>
-                        {searchTerm
-                          ? "Qidiruv bo'yicha hech qanday ishtirokchi topilmadi."
-                          : "Qo'shimcha ishtirokchilar ro'yxati hozircha bo'sh. Kurs guruhi a'zolari shaxsiy chatdan avtomatik foydalana oladi."}
+                        {searchTerm || trackFilter
+                          ? "Qidiruv yoki bo'lim filtri bo'yicha hech kim topilmadi."
+                          : "Kurs ishtirokchilari ro'yxati hozircha bo'sh."}
                       </td>
                     </tr>
                   ) : (
                     participants.map((item) => {
                       const isBusy = actionUserId === String(item.userId);
-                      const sourceLabel = item.qoshgan || item.manba || "admin";
                       const addedAt = item.qoshilgan || item.qoshilganVaqt;
+                      const tracks =
+                        Array.isArray(item.tracks) && item.tracks.length > 0
+                          ? item.tracks
+                          : (["k0_ch1"] as KursTrackId[]);
                       return (
                         <tr key={String(item.userId)}>
                           <td>
@@ -445,22 +599,49 @@ export default function KursIshtirokchilariPage() {
                             <code>{item.userId}</code>
                           </td>
                           <td>
-                            <span className="badge badge-next">
-                              {sourceLabel === "admin" ? "Admin" : sourceLabel}
-                            </span>
+                            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                              {tracks.map((trId) => {
+                                const meta = getTrackUiMeta(trId);
+                                return (
+                                  <span
+                                    key={trId}
+                                    className="badge badge-next"
+                                    style={{ fontSize: "0.72rem" }}
+                                  >
+                                    {meta.icon} {meta.shortTitle}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </td>
                           <td>
                             {item.bloklangan ? (
                               <span className="badge badge-danger">🚫 Bloklangan</span>
                             ) : (
-                              <span className="badge badge-success">✅ Ruxsat berilgan</span>
+                              <span className="badge badge-success">✅ Faol</span>
                             )}
                           </td>
                           <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                             {formatDate(addedAt)}
                           </td>
                           <td>
-                            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                              <Link
+                                href={`/kurs-ishtirokchilari/${encodeURIComponent(String(item.userId))}`}
+                                className="btn btn-primary"
+                                style={{ fontSize: "0.75rem", padding: "0.3rem 0.65rem" }}
+                              >
+                                📊 Natijalar
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                disabled={isBusy}
+                                className="btn btn-outline"
+                                style={{ fontSize: "0.75rem", padding: "0.3rem 0.65rem" }}
+                              >
+                                ✏️ Bo&apos;limlar
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleToggleBlock(item)}
@@ -468,21 +649,16 @@ export default function KursIshtirokchilariPage() {
                                 className="btn btn-outline"
                                 style={{ fontSize: "0.75rem", padding: "0.3rem 0.65rem" }}
                               >
-                                {item.bloklangan ? "🔓 Blokdan chiqarish" : "🚫 Bloklash"}
+                                {item.bloklangan ? "🔓 Ochish" : "🚫 Bloklash"}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteParticipant(item)}
                                 disabled={isBusy}
-                                className="btn btn-outline"
-                                style={{
-                                  fontSize: "0.75rem",
-                                  padding: "0.3rem 0.65rem",
-                                  borderColor: "var(--danger)",
-                                  color: "var(--danger)",
-                                }}
+                                className="btn btn-danger-outline"
+                                style={{ fontSize: "0.75rem", padding: "0.3rem 0.65rem" }}
                               >
-                                🗑️ O&apos;chirish
+                                🗑️
                               </button>
                             </div>
                           </td>
@@ -497,7 +673,7 @@ export default function KursIshtirokchilariPage() {
             {hasMore && !loading && (
               <div style={{ padding: "1rem", textAlign: "center", borderTop: "1px solid var(--border-color)" }}>
                 <button
-                  onClick={() => nextCursor && fetchParticipants(searchTerm, nextCursor)}
+                  onClick={() => nextCursor && fetchParticipants(searchTerm, trackFilter, nextCursor)}
                   className="btn btn-outline"
                   disabled={loadingMore}
                 >
@@ -508,6 +684,101 @@ export default function KursIshtirokchilariPage() {
           </div>
         </main>
       </div>
+
+      {/* Bo'limlar va ismni tahrirlash modali */}
+      {editingItem && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.75)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "1rem",
+          }}
+        >
+          <div
+            style={{
+              background: "var(--bg-secondary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              maxWidth: "480px",
+              width: "100%",
+              padding: "1.25rem 1.5rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+              <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+                ✏️ Ishtirokchini tahrirlash ({editingItem.userId})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.2rem", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              <div>
+                <label className="form-label" htmlFor="editIsmInput">
+                  Ism / Izoh
+                </label>
+                <input
+                  id="editIsmInput"
+                  type="text"
+                  className="form-input"
+                  value={editIsm}
+                  onChange={(e) => setEditIsm(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <span className="form-label">Ruxsat etilgan kurs bo&apos;limlari:</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.25rem" }}>
+                  {KURS_TRACKS_UI.map((tr) => (
+                    <label
+                      key={tr.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        padding: "0.5rem 0.75rem",
+                        background: "var(--bg-primary)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: "var(--radius-sm)",
+                        cursor: "pointer",
+                        fontSize: "0.85rem",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={editTracks.includes(tr.id)}
+                        onChange={() => setEditTracks((prev) => toggleTrackInList(prev, tr.id))}
+                      />
+                      <span>
+                        {tr.icon} {tr.title}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
+                <button type="button" onClick={() => setEditingItem(null)} className="btn btn-outline">
+                  Bekor qilish
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingEdit}>
+                  {savingEdit ? "⏳ Saqlanmoqda..." : "💾 Saqlash"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

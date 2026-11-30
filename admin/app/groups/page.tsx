@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import SessionWarmupBanner from "@/components/SessionWarmupBanner";
 import { useAdminSession } from "@/lib/useAdminSession";
-
-type GroupMode = "asosiy" | "kurs" | "ochiq_emas";
+import { GROUP_MODE_LABELS, GroupShellMode, KursTrackId } from "@/lib/kursMeta";
 
 interface GroupItem {
   chatId: number | string;
   title: string;
   type: string;
   status: "active" | "left" | "kicked" | "unknown";
-  mode?: GroupMode;
+  mode?: GroupShellMode;
   memberCount: number | null;
   lastActivity: string;
   updatedAt: string;
@@ -24,13 +23,21 @@ interface ModeCounts {
   asosiy: number;
   kurs: number;
   ochiq_emas: number;
+  trackCounts?: Record<KursTrackId, number>;
 }
 
-const MODE_LABELS: Record<GroupMode, string> = {
-  asosiy: "🟢 Asosiy (6 bo'limli menyu)",
-  kurs: "🔵 Kurs («Kimyo 0 dan»)",
-  ochiq_emas: "⚪ O'chirilgan (javob bermaydi)",
-};
+function resolveModeToTrack(mode: GroupShellMode): KursTrackId | null {
+  if (mode === "kurs" || mode === "kurs_k0_ch1") return "k0_ch1";
+  if (mode === "kurs_k0_ch2") return "k0_ch2";
+  if (mode === "kurs_org_0") return "org_0";
+  return null;
+}
+
+function normalizeSelectMode(mode?: GroupShellMode): GroupShellMode {
+  if (!mode) return "asosiy";
+  if (mode === "kurs") return "kurs_k0_ch1";
+  return mode;
+}
 
 export default function GroupsPage() {
   const router = useRouter();
@@ -51,7 +58,7 @@ export default function GroupsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [modeFilter, setModeFilter] = useState<"" | GroupMode>("");
+  const [modeFilter, setModeFilter] = useState<"" | GroupShellMode>("");
   const [updatingChatId, setUpdatingChatId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -62,7 +69,7 @@ export default function GroupsPage() {
 
   const fetchGroups = async (
     query: string,
-    selectedMode: "" | GroupMode,
+    selectedMode: "" | GroupShellMode,
     cursor?: string | null
   ) => {
     if (cursor) {
@@ -128,7 +135,6 @@ export default function GroupsPage() {
     }
   };
 
-  // Debounced search va rejim filtri (300 ms) — faqat sessiya tasdiqlangandan keyin
   useEffect(() => {
     if (!isReady) return;
 
@@ -160,7 +166,7 @@ export default function GroupsPage() {
     setSearchTerm(e.target.value);
   };
 
-  const handleModeFilterChange = (newMode: "" | GroupMode) => {
+  const handleModeFilterChange = (newMode: "" | GroupShellMode) => {
     if (newMode === modeFilter) return;
     abortControllerRef.current?.abort();
     searchSeqRef.current++;
@@ -173,12 +179,12 @@ export default function GroupsPage() {
     setModeFilter(newMode);
   };
 
-  const handleGroupModeChange = async (group: GroupItem, nextMode: GroupMode) => {
-    const currentMode: GroupMode = group.mode || "asosiy";
-    if (nextMode === currentMode) return;
+  const handleGroupModeChange = async (group: GroupItem, nextMode: GroupShellMode) => {
+    const currentRawMode: GroupShellMode = group.mode || "asosiy";
+    if (nextMode === currentRawMode) return;
 
     const confirmed = window.confirm(
-      `«${group.title}» (${group.chatId}) guruhining rejimini "${MODE_LABELS[nextMode]}" ga o'zgartirishni tasdiqlaysizmi?`
+      `«${group.title}» (${group.chatId}) guruhining rejimini "${GROUP_MODE_LABELS[nextMode]}" ga o'zgartirishni tasdiqlaysizmi?`
     );
     if (!confirmed) return;
 
@@ -188,14 +194,11 @@ export default function GroupsPage() {
     setSuccessMsg(null);
 
     try {
-      const res = await fetch(
-        `/api/groups/${encodeURIComponent(chatIdKey)}/mode`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: nextMode }),
-        }
-      );
+      const res = await fetch(`/api/groups/${encodeURIComponent(chatIdKey)}/mode`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: nextMode }),
+      });
 
       if (res.status === 401) {
         router.push("/login");
@@ -209,18 +212,38 @@ export default function GroupsPage() {
             .map((item) =>
               String(item.chatId) === chatIdKey ? { ...item, mode: nextMode } : item
             )
-            .filter((item) => !modeFilter || (item.mode || "asosiy") === modeFilter)
+            .filter((item) => {
+              if (!modeFilter) return true;
+              const m = item.mode || "asosiy";
+              if (modeFilter === "kurs_k0_ch1") return m === "kurs_k0_ch1" || m === "kurs";
+              return m === modeFilter;
+            })
         );
         setModeCounts((prev) => {
           if (!prev) return prev;
+          const prevTrack = resolveModeToTrack(currentRawMode);
+          const nextTrack = resolveModeToTrack(nextMode);
+          const prevBucket = prevTrack ? "kurs" : currentRawMode === "ochiq_emas" ? "ochiq_emas" : "asosiy";
+          const nextBucket = nextTrack ? "kurs" : nextMode === "ochiq_emas" ? "ochiq_emas" : "asosiy";
+          const nextTrackCounts = {
+            k0_ch1: prev.trackCounts?.k0_ch1 ?? 0,
+            k0_ch2: prev.trackCounts?.k0_ch2 ?? 0,
+            org_0: prev.trackCounts?.org_0 ?? 0,
+          };
+          if (prevTrack) nextTrackCounts[prevTrack] = Math.max(0, nextTrackCounts[prevTrack] - 1);
+          if (nextTrack) nextTrackCounts[nextTrack] = nextTrackCounts[nextTrack] + 1;
+
           return {
-            ...prev,
-            [currentMode]: Math.max(0, (prev[currentMode] || 0) - 1),
-            [nextMode]: (prev[nextMode] || 0) + 1,
+            asosiy: Math.max(0, prev.asosiy - (prevBucket === "asosiy" ? 1 : 0)) + (nextBucket === "asosiy" ? 1 : 0),
+            kurs: Math.max(0, prev.kurs - (prevBucket === "kurs" ? 1 : 0)) + (nextBucket === "kurs" ? 1 : 0),
+            ochiq_emas:
+              Math.max(0, prev.ochiq_emas - (prevBucket === "ochiq_emas" ? 1 : 0)) +
+              (nextBucket === "ochiq_emas" ? 1 : 0),
+            trackCounts: nextTrackCounts,
           };
         });
         setSuccessMsg(
-          `«${group.title}» guruhi rejimi "${MODE_LABELS[nextMode]}" ga o'zgartirildi.`
+          `«${group.title}» guruhi rejimi "${GROUP_MODE_LABELS[nextMode]}" ga o'zgartirildi.`
         );
       } else {
         setError(data.message || "Guruh rejimini o'zgartirishda xatolik yuz berdi.");
@@ -284,10 +307,10 @@ export default function GroupsPage() {
                   {totalCount !== null ? ` (Jami: ${totalCount})` : ` (${groups.length}${hasMore ? "+" : ""})`}
                 </h3>
                 <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                  Bot qo&apos;shilgan, faoliyat yuritayotgan yoki tark etgan Telegram guruhlari va ularning qobiq rejimi
+                  Bot qo&apos;shilgan Telegram guruhlari va ularning bo&apos;lim qobiqlari
                 </p>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                  📌 <i>Har bir guruh uchun «Asosiy», «Kurs» yoki «O&apos;chirilgan» rejimini tanlashingiz mumkin.</i>
+                  📌 <i>Har bir yopiq guruhni alohida kurs bo&apos;limiga (1-chorak, 2-chorak yoki Organik) biriktirishingiz mumkin.</i>
                 </div>
               </div>
 
@@ -304,19 +327,9 @@ export default function GroupsPage() {
               </div>
             </div>
 
-            {/* Rejim filtri tablari */}
-            <div
-              style={{
-                padding: "0.75rem 1.25rem",
-                borderBottom: "1px solid var(--border-color)",
-                display: "flex",
-                gap: "0.5rem",
-                flexWrap: "wrap",
-                alignItems: "center",
-              }}
-            >
+            <div className="filter-strip">
               <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginRight: "0.25rem" }}>
-                Rejim bo&apos;yicha filtr:
+                Rejim bo&apos;yicha:
               </span>
               <button
                 type="button"
@@ -336,11 +349,30 @@ export default function GroupsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleModeFilterChange("kurs")}
-                className={`btn ${modeFilter === "kurs" ? "btn-primary" : "btn-outline"}`}
+                onClick={() => handleModeFilterChange("kurs_k0_ch1")}
+                className={`btn ${modeFilter === "kurs_k0_ch1" ? "btn-primary" : "btn-outline"}`}
                 style={{ fontSize: "0.78rem", padding: "0.35rem 0.75rem" }}
               >
-                🔵 Kurs{modeCounts ? ` (${modeCounts.kurs})` : ""}
+                📘 0 dan (1-ch)
+                {modeCounts?.trackCounts ? ` (${modeCounts.trackCounts.k0_ch1})` : ""}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeFilterChange("kurs_k0_ch2")}
+                className={`btn ${modeFilter === "kurs_k0_ch2" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.78rem", padding: "0.35rem 0.75rem" }}
+              >
+                📗 0 dan (2-ch)
+                {modeCounts?.trackCounts ? ` (${modeCounts.trackCounts.k0_ch2})` : ""}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeFilterChange("kurs_org_0")}
+                className={`btn ${modeFilter === "kurs_org_0" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.78rem", padding: "0.35rem 0.75rem" }}
+              >
+                🧪 Organik 0 dan
+                {modeCounts?.trackCounts ? ` (${modeCounts.trackCounts.org_0})` : ""}
               </button>
               <button
                 type="button"
@@ -384,7 +416,7 @@ export default function GroupsPage() {
                     </tr>
                   ) : (
                     groups.map((group) => {
-                      const currentMode: GroupMode = group.mode || "asosiy";
+                      const selectMode = normalizeSelectMode(group.mode);
                       const isUpdating = updatingChatId === String(group.chatId);
                       return (
                         <tr key={String(group.chatId)}>
@@ -399,21 +431,23 @@ export default function GroupsPage() {
                           </td>
                           <td>
                             <select
-                              value={currentMode}
+                              value={selectMode}
                               disabled={isUpdating}
                               onChange={(e) =>
-                                handleGroupModeChange(group, e.target.value as GroupMode)
+                                handleGroupModeChange(group, e.target.value as GroupShellMode)
                               }
                               className="form-input"
                               style={{
                                 padding: "0.35rem 0.6rem",
                                 fontSize: "0.8rem",
                                 width: "auto",
-                                minWidth: "215px",
+                                minWidth: "245px",
                               }}
                             >
                               <option value="asosiy">🟢 Asosiy (6 bo&apos;limli menyu)</option>
-                              <option value="kurs">🔵 Kurs («Kimyo 0 dan»)</option>
+                              <option value="kurs_k0_ch1">📘 Kurs: Kimyo 0 dan (1-bo&apos;lim)</option>
+                              <option value="kurs_k0_ch2">📗 Kurs: Kimyo 0 dan (2-bo&apos;lim)</option>
+                              <option value="kurs_org_0">🧪 Kurs: Organik kimyo 0 dan</option>
                               <option value="ochiq_emas">⚪ O&apos;chirilgan (javob bermaydi)</option>
                             </select>
                           </td>

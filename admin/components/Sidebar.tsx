@@ -10,6 +10,7 @@ interface SidebarProps {
 
 const navItems = [
   { href: "/", label: "Bosh sahifa", icon: "📊", available: true },
+  { href: "/kurs-analitika", label: "Kurs analitikasi", icon: "📈", available: true },
   { href: "/groups", label: "Guruhlar", icon: "👥", available: true },
   { href: "/kurs-ishtirokchilari", label: "Kurs ishtirokchilari", icon: "🎓", available: true },
   { href: "/kurs-testlari", label: "Kurs testlari", icon: "📚", available: true },
@@ -37,7 +38,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         <nav className="sidebar-nav">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/" && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

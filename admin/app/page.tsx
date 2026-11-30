@@ -165,6 +165,9 @@ export default function DashboardPage() {
                   <Link href="/kurs-testlari" className="btn btn-outline">
                     📚 Kurs testlari
                   </Link>
+                  <Link href="/kurs-analitika" className="btn btn-outline">
+                    📈 Kurs analitikasi & CSV
+                  </Link>
                   <Link href="/users" className="btn btn-outline">
                     👤 Foydalanuvchilar ro&apos;yxati
                   </Link>

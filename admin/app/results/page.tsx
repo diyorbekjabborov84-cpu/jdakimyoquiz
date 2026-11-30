@@ -2,14 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import SessionWarmupBanner from "@/components/SessionWarmupBanner";
 import { useAdminSession } from "@/lib/useAdminSession";
+import { getTrackUiMeta, KURS_TRACKS_UI, ResultScope, ResultTrackId } from "@/lib/kursMeta";
 
 interface QuizSessionItem {
   sessionId: string;
   chatId: number;
+  scope?: ResultScope;
+  trackId?: ResultTrackId;
+  tur?: string | null;
   groupTitle?: string;
   quizId: string;
   quizTitle: string;
@@ -33,6 +38,7 @@ interface LeaderboardEntry {
   totalQuestions: number;
   totalTimeSeconds: number;
   accuracy: number;
+  passed?: boolean;
 }
 
 export default function ResultsPage() {
@@ -47,37 +53,48 @@ export default function ResultsPage() {
     retrySession,
   } = useAdminSession();
 
-  // Ma'lumotlar
   const [sessions, setSessions] = useState<QuizSessionItem[]>([]);
+  const [scopeCounts, setScopeCounts] = useState({ all: 0, group: 0, private: 0 });
   const [quizzes, setQuizzes] = useState<Array<{ id: string; title: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filtrlar
+  const [selectedScope, setSelectedScope] = useState<"all" | ResultScope>("all");
+  const [selectedTrackId, setSelectedTrackId] = useState<"all" | ResultTrackId>("all");
   const [selectedQuizId, setSelectedQuizId] = useState("all");
   const [chatIdFilter, setChatIdFilter] = useState("");
+  const [userIdFilter, setUserIdFilter] = useState("");
 
   // Sessiya reytingi modali
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedSessionTitle, setSelectedSessionTitle] = useState<string>("");
+  const [selectedSessionMeta, setSelectedSessionMeta] = useState<Partial<QuizSessionItem> | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
 
-  useEffect(() => {
-    if (!isReady) return;
-    void fetchResults();
-  }, [isReady]);
-
-  const fetchResults = async (quizFilter?: string, chatFilter?: string) => {
+  const fetchResults = async (overrides?: {
+    scope?: "all" | ResultScope;
+    trackId?: "all" | ResultTrackId;
+    quizId?: string;
+    chatId?: string;
+    userId?: string;
+  }) => {
     setLoading(true);
     setError(null);
     try {
-      const q = quizFilter !== undefined ? quizFilter : selectedQuizId;
-      const c = chatFilter !== undefined ? chatFilter : chatIdFilter;
+      const sc = overrides?.scope ?? selectedScope;
+      const tr = overrides?.trackId ?? selectedTrackId;
+      const q = overrides?.quizId ?? selectedQuizId;
+      const c = overrides?.chatId ?? chatIdFilter;
+      const u = overrides?.userId ?? userIdFilter;
 
       const params = new URLSearchParams();
+      if (sc && sc !== "all") params.set("scope", sc);
+      if (tr && tr !== "all") params.set("trackId", tr);
       if (q && q !== "all") params.set("quizId", q);
       if (c && c.trim()) params.set("chatId", c.trim());
+      if (u && u.trim()) params.set("userId", u.trim());
 
       const res = await fetch(`/api/results?${params.toString()}`, {
         signal: AbortSignal.timeout(15000),
@@ -90,6 +107,9 @@ export default function ResultsPage() {
 
       if (res.ok && data.ok) {
         setSessions(data.sessions || []);
+        if (data.scopeCounts) {
+          setScopeCounts(data.scopeCounts);
+        }
         if (data.quizzes && data.quizzes.length > 0) {
           setQuizzes(data.quizzes);
         }
@@ -103,9 +123,49 @@ export default function ResultsPage() {
     }
   };
 
+  useEffect(() => {
+    if (!isReady) return;
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const qScope = sp.get("scope");
+      const qTrack = sp.get("trackId");
+      const qQuiz = sp.get("quizId");
+      const qChat = sp.get("chatId");
+      const qUser = sp.get("userId");
+
+      if (qScope || qTrack || qQuiz || qChat || qUser) {
+        const nextScope: "all" | ResultScope =
+          qScope === "private" || qScope === "group" ? qScope : "all";
+        const nextTrack: "all" | ResultTrackId =
+          qTrack === "k0_ch1" || qTrack === "k0_ch2" || qTrack === "org_0" || qTrack === "asosiy"
+            ? qTrack
+            : "all";
+        const nextQuiz = qQuiz && qQuiz.trim() ? qQuiz.trim() : "all";
+        const nextChat = qChat && qChat.trim() ? qChat.trim() : "";
+        const nextUser = qUser && qUser.trim() ? qUser.trim() : "";
+
+        setSelectedScope(nextScope);
+        setSelectedTrackId(nextTrack);
+        setSelectedQuizId(nextQuiz);
+        setChatIdFilter(nextChat);
+        setUserIdFilter(nextUser);
+        void fetchResults({
+          scope: nextScope,
+          trackId: nextTrack,
+          quizId: nextQuiz,
+          chatId: nextChat,
+          userId: nextUser,
+        });
+        return;
+      }
+    }
+    void fetchResults();
+  }, [isReady]);
+
   const handleOpenLeaderboard = async (session: QuizSessionItem) => {
     setSelectedSessionId(session.sessionId);
-    setSelectedSessionTitle(`${session.groupTitle || `Guruh ${session.chatId}`} — ${session.quizTitle}`);
+    setSelectedSessionTitle(`${session.groupTitle || `Chat ${session.chatId}`} — ${session.quizTitle}`);
+    setSelectedSessionMeta(session);
     setLeaderboard([]);
     setLoadingLeaderboard(true);
 
@@ -116,6 +176,9 @@ export default function ResultsPage() {
       const data = await res.json();
       if (res.ok && data.ok) {
         setLeaderboard(data.leaderboard || []);
+        if (data.sessionInfo) {
+          setSelectedSessionMeta(data.sessionInfo);
+        }
       }
     } catch {
       // xato holati
@@ -142,11 +205,16 @@ export default function ResultsPage() {
             maxRetries={maxRetries}
             onRetry={retrySession}
           />
-          <div style={{ marginBottom: "1.5rem" }}>
-            <h1 style={{ fontSize: "1.5rem", fontWeight: 700 }}>🏆 O&apos;tkazilgan Quizlar & Natijalar</h1>
-            <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem" }}>
-              Telegram guruhlarida o&apos;tkazilgan testlar, qatnashuvchilar ballari va reyting jadvali
-            </p>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1.5rem" }}>
+            <div>
+              <h1 style={{ fontSize: "1.5rem", fontWeight: 700 }}>🏆 O&apos;tkazilgan Quizlar & Natijalar</h1>
+              <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem" }}>
+                Guruh va shaxsiy chatlarda yechilgan barcha kurs hamda asosiy test natijalari
+              </p>
+            </div>
+            <Link href="/kurs-analitika" className="btn btn-outline">
+              📈 Kurs analitikasi & CSV eksport
+            </Link>
           </div>
 
           {error && <div className="alert alert-danger" style={{ marginBottom: "1.5rem" }}>{error}</div>}
@@ -154,7 +222,7 @@ export default function ResultsPage() {
           {/* Filtrlar paneli */}
           <div className="content-card">
             <div className="card-header">
-              <h3 className="card-title">🔍 Filtrlash va Qidiruv</h3>
+              <h3 className="card-title">🔍 Muhit, Bo&apos;lim va Qidiruv Filtrlari</h3>
               <button
                 type="button"
                 onClick={() => fetchResults()}
@@ -164,29 +232,86 @@ export default function ResultsPage() {
                 🔄 Yangilash
               </button>
             </div>
-            <div style={{ padding: "1.25rem", display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+
+            {/* Muhit tablari: Barchasi / Guruhlar / Shaxsiy */}
+            <div className="filter-strip">
+              <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Muhit:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedScope("all");
+                  void fetchResults({ scope: "all" });
+                }}
+                className={`btn ${selectedScope === "all" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.8rem", padding: "0.35rem 0.8rem" }}
+              >
+                📊 Barchasi ({scopeCounts.all})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedScope("group");
+                  void fetchResults({ scope: "group" });
+                }}
+                className={`btn ${selectedScope === "group" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.8rem", padding: "0.35rem 0.8rem" }}
+              >
+                👥 Guruhlar ({scopeCounts.group})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedScope("private");
+                  void fetchResults({ scope: "private" });
+                }}
+                className={`btn ${selectedScope === "private" ? "btn-primary" : "btn-outline"}`}
+                style={{ fontSize: "0.8rem", padding: "0.35rem 0.8rem" }}
+              >
+                👤 Shaxsiy ({scopeCounts.private})
+              </button>
+            </div>
+
+            <div style={{ padding: "1.25rem", display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}>
+              {/* Bo'lim filter */}
+              <div style={{ minWidth: "190px", flex: "1 1 190px" }}>
+                <label className="form-label" htmlFor="resTrackFilter">
+                  Kurs / Bo&apos;lim:
+                </label>
+                <select
+                  id="resTrackFilter"
+                  value={selectedTrackId}
+                  onChange={(e) => {
+                    const nextTrack = e.target.value as "all" | ResultTrackId;
+                    setSelectedTrackId(nextTrack);
+                    void fetchResults({ trackId: nextTrack });
+                  }}
+                  className="form-input"
+                >
+                  <option value="all">Barcha bo&apos;limlar</option>
+                  {KURS_TRACKS_UI.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.icon} {t.title}
+                    </option>
+                  ))}
+                  <option value="asosiy">🟢 Asosiy umumiy quizlar</option>
+                </select>
+              </div>
+
               {/* Test bo'yicha filter */}
-              <div style={{ minWidth: "220px", flex: 1 }}>
-                <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "4px" }}>
+              <div style={{ minWidth: "210px", flex: "1.2 1 210px" }}>
+                <label className="form-label" htmlFor="resQuizFilter">
                   Test bo&apos;yicha:
                 </label>
                 <select
+                  id="resQuizFilter"
                   value={selectedQuizId}
                   onChange={(e) => {
                     setSelectedQuizId(e.target.value);
-                    fetchResults(e.target.value, chatIdFilter);
+                    void fetchResults({ quizId: e.target.value });
                   }}
-                  style={{
-                    width: "100%",
-                    padding: "0.5rem 0.85rem",
-                    background: "var(--bg-card)",
-                    border: "1px solid var(--border-color)",
-                    color: "var(--text-primary)",
-                    borderRadius: "var(--radius-sm)",
-                    fontSize: "0.875rem",
-                  }}
+                  className="form-input"
                 >
-                  <option value="all">Barcha testlar (32 ta to&apos;plam)</option>
+                  <option value="all">Barcha testlar ({quizzes.length})</option>
                   {quizzes.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.id}: {q.title}
@@ -195,37 +320,48 @@ export default function ResultsPage() {
                 </select>
               </div>
 
-              {/* Chat ID bo'yicha filter */}
-              <div style={{ minWidth: "200px", flex: 1 }}>
-                <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "4px" }}>
-                  Guruh Chat ID:
+              {/* User ID bo'yicha filter */}
+              <div style={{ minWidth: "150px", flex: "0.8 1 150px" }}>
+                <label className="form-label" htmlFor="resUserFilter">
+                  Talaba User ID:
                 </label>
                 <input
+                  id="resUserFilter"
                   type="text"
-                  placeholder="Masalan: -100123456789"
-                  value={chatIdFilter}
-                  onChange={(e) => setChatIdFilter(e.target.value)}
+                  placeholder="Masalan: 7001"
+                  value={userIdFilter}
+                  onChange={(e) => setUserIdFilter(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") fetchResults(selectedQuizId, chatIdFilter);
+                    if (e.key === "Enter") void fetchResults();
                   }}
-                  style={{
-                    width: "100%",
-                    padding: "0.5rem 0.85rem",
-                    background: "var(--bg-card)",
-                    border: "1px solid var(--border-color)",
-                    color: "var(--text-primary)",
-                    borderRadius: "var(--radius-sm)",
-                    fontSize: "0.875rem",
-                  }}
+                  className="form-input"
                 />
               </div>
 
-              <div style={{ alignSelf: "flex-end" }}>
+              {/* Chat ID bo'yicha filter */}
+              <div style={{ minWidth: "160px", flex: "0.9 1 160px" }}>
+                <label className="form-label" htmlFor="resChatFilter">
+                  Chat ID:
+                </label>
+                <input
+                  id="resChatFilter"
+                  type="text"
+                  placeholder="-100... yoki user ID"
+                  value={chatIdFilter}
+                  onChange={(e) => setChatIdFilter(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void fetchResults();
+                  }}
+                  className="form-input"
+                />
+              </div>
+
+              <div>
                 <button
                   type="button"
-                  onClick={() => fetchResults(selectedQuizId, chatIdFilter)}
+                  onClick={() => fetchResults()}
                   className="btn btn-primary"
-                  style={{ padding: "0.5rem 1rem" }}
+                  style={{ height: "40px" }}
                 >
                   Qidirish
                 </button>
@@ -236,7 +372,7 @@ export default function ResultsPage() {
           {/* O'tkazilgan quizlar ro'yxati */}
           <div className="content-card">
             <div className="card-header">
-              <h3 className="card-title">📊 O&apos;tkazilgan Sessiyalar Ro&apos;yxati ({sessions.length})</h3>
+              <h3 className="card-title">📊 Natijalar Ro&apos;yxati ({sessions.length})</h3>
             </div>
             <div className="table-responsive">
               {loading ? (
@@ -245,65 +381,92 @@ export default function ResultsPage() {
                 </div>
               ) : sessions.length === 0 ? (
                 <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>
-                  Hech qanday quiz sessiyalari topilmadi.
+                  Tanlangan filtr bo&apos;yicha quiz sessiyalari topilmadi.
                 </div>
               ) : (
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Sana va Vaqt</th>
-                      <th>Guruh</th>
-                      <th>Quiz Nomi</th>
+                      <th>Muhit & Chat</th>
+                      <th>Bo&apos;lim & Quiz</th>
                       <th>Savollar</th>
                       <th>Qatnashuvchilar</th>
-                      <th>1-o&apos;rin G&apos;olibi</th>
+                      <th>1-o&apos;rin / Natija</th>
                       <th>Harakat</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {sessions.map((sess) => (
-                      <tr key={sess.sessionId}>
-                        <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
-                          {new Date(sess.createdAt).toLocaleString("uz-UZ")}
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{sess.groupTitle || `Guruh ${sess.chatId}`}</div>
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>ID: {sess.chatId}</div>
-                        </td>
-                        <td>
-                          <span className="badge badge-next" style={{ fontSize: "0.72rem", marginBottom: "2px" }}>
-                            {sess.quizId}
-                          </span>
-                          <div style={{ fontSize: "0.8rem" }}>{sess.quizTitle}</div>
-                        </td>
-                        <td>{sess.totalQuestions} ta</td>
-                        <td>
-                          <b style={{ color: "#38bdf8" }}>{sess.participantsCount}</b> nafar
-                        </td>
-                        <td>
-                          {sess.winner ? (
-                            <div>
-                              <span>🥇 <b>{sess.winner.name}</b></span>{" "}
-                              <span style={{ color: "var(--success)", fontWeight: 600 }}>
-                                ({sess.winner.score} ball)
+                    {sessions.map((sess) => {
+                      const isPrivate = sess.scope === "private" || sess.chatId > 0;
+                      const trMeta = getTrackUiMeta(sess.trackId || "asosiy");
+                      const pct =
+                        sess.winner && sess.totalQuestions > 0
+                          ? Math.round((sess.winner.score / sess.totalQuestions) * 100)
+                          : null;
+                      return (
+                        <tr key={sess.sessionId}>
+                          <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
+                            {new Date(sess.createdAt).toLocaleString("uz-UZ")}
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "2px" }}>
+                              <span className={isPrivate ? "badge badge-next" : "badge badge-success"} style={{ textTransform: "none" }}>
+                                {isPrivate ? "👤 Shaxsiy" : "👥 Guruh"}
                               </span>
                             </div>
-                          ) : (
-                            <span style={{ color: "var(--text-muted)" }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenLeaderboard(sess)}
-                            className="btn btn-outline"
-                            style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
-                          >
-                            📈 Reyting
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                            {isPrivate ? (
+                              <Link
+                                href={`/kurs-ishtirokchilari/${encodeURIComponent(String(sess.chatId))}`}
+                                style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
+                              >
+                                {sess.groupTitle || `Shaxsiy (${sess.chatId})`}
+                              </Link>
+                            ) : (
+                              <div style={{ fontWeight: 600 }}>{sess.groupTitle || `Guruh ${sess.chatId}`}</div>
+                            )}
+                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>ID: {sess.chatId}</div>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginBottom: "2px" }}>
+                              <span className="badge badge-next" style={{ fontSize: "0.7rem" }}>
+                                {trMeta.icon} {trMeta.shortTitle}
+                              </span>
+                              <span className="badge badge-warning" style={{ fontSize: "0.7rem", textTransform: "none" }}>
+                                {sess.quizId}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: "0.82rem" }}>{sess.quizTitle}</div>
+                          </td>
+                          <td>{sess.totalQuestions} ta</td>
+                          <td>
+                            <b style={{ color: "#38bdf8" }}>{sess.participantsCount}</b> nafar
+                          </td>
+                          <td>
+                            {sess.winner ? (
+                              <div>
+                                <span>{isPrivate ? "📝" : "🥇"} <b>{sess.winner.name}</b></span>{" "}
+                                <span style={{ color: "var(--success)", fontWeight: 600 }}>
+                                  ({sess.winner.score}/{sess.totalQuestions}{pct !== null ? ` · ${pct}%` : ""})
+                                </span>
+                              </div>
+                            ) : (
+                              <span style={{ color: "var(--text-muted)" }}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLeaderboard(sess)}
+                              className="btn btn-outline"
+                              style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
+                            >
+                              📈 Reyting
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -315,10 +478,17 @@ export default function ResultsPage() {
       {/* Sessiya reytingi modali */}
       {selectedSessionId && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "1rem" }}>
-          <div style={{ background: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", maxWidth: "680px", width: "100%", maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
+          <div style={{ background: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", maxWidth: "740px", width: "100%", maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 10px 25px rgba(0,0,0,0.6)" }}>
             <div style={{ padding: "1.25rem 1.5rem", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
-                <h3 style={{ fontSize: "1.1rem", fontWeight: 700 }}>🏆 Sessiya Reyting Jadvali</h3>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                  🏆 Sessiya Reyting Jadvali{" "}
+                  {selectedSessionMeta?.scope && (
+                    <span className="badge badge-next" style={{ marginLeft: "0.4rem" }}>
+                      {selectedSessionMeta.scope === "private" ? "👤 Shaxsiy" : "👥 Guruh"}
+                    </span>
+                  )}
+                </h3>
                 <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{selectedSessionTitle}</div>
               </div>
               <button
@@ -345,7 +515,7 @@ export default function ResultsPage() {
                       <th>Ishtirokchi</th>
                       <th>Ball</th>
                       <th>Sof Vaqt</th>
-                      <th>Aniqlik</th>
+                      <th>Natija</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -355,9 +525,14 @@ export default function ResultsPage() {
                           {entry.rank === 1 ? "🥇 1" : entry.rank === 2 ? "🥈 2" : entry.rank === 3 ? "🥉 3" : entry.rank}
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{entry.name}</div>
+                          <Link
+                            href={`/kurs-ishtirokchilari/${encodeURIComponent(String(entry.userId))}`}
+                            style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
+                          >
+                            {entry.name}
+                          </Link>
                           {entry.username && (
-                            <div style={{ fontSize: "0.75rem", color: "var(--primary)" }}>@{entry.username}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>@{entry.username}</div>
                           )}
                         </td>
                         <td>
@@ -367,12 +542,19 @@ export default function ResultsPage() {
                           ⏱️ {entry.totalTimeSeconds}s
                         </td>
                         <td>
-                          <span
-                            className={entry.accuracy >= 80 ? "badge badge-success" : entry.accuracy >= 50 ? "badge badge-warning" : "badge badge-danger"}
-                            style={{ fontSize: "0.75rem" }}
-                          >
-                            {entry.accuracy}%
-                          </span>
+                          <div style={{ display: "flex", gap: "0.35rem", alignItems: "center", flexWrap: "wrap" }}>
+                            <span
+                              className={entry.accuracy >= 75 ? "badge badge-success" : entry.accuracy >= 50 ? "badge badge-warning" : "badge badge-danger"}
+                              style={{ fontSize: "0.75rem" }}
+                            >
+                              {entry.accuracy}%
+                            </span>
+                            {entry.passed !== undefined && (
+                              <span style={{ fontSize: "0.75rem" }}>
+                                {entry.passed ? "✅ O'tdi" : "🟡"}
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
