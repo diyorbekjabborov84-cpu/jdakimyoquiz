@@ -160,15 +160,21 @@ export function formatKursExplanation(
   return `${prefix}${cleanMavzu.slice(0, maxMavzuLen).trimEnd()}…${suffix}`;
 }
 
-const SUBSCRIPT_MAP: Record<string, string> = Object.fromEntries(
-  [..."0123456789+-=()aehijklmnoprstuvx"].map((ch, i) => [
-    ch,
-    [..."₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"][i],
-  ])
-);
-const SUPERSCRIPT_MAP: Record<string, string> = Object.fromEntries(
-  [..."0123456789+-=()n"].map((ch, i) => [ch, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ"][i]])
-);
+const SUBSCRIPT_MAP: Record<string, string> = {
+  ...Object.fromEntries(
+    [..."0123456789+-=()aehijklmnoprstuvx"].map((ch, i) => [
+      ch,
+      [..."₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"][i],
+    ])
+  ),
+  "\u2212": "₋",
+};
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  ...Object.fromEntries(
+    [..."0123456789+-=()n"].map((ch, i) => [ch, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ"][i]])
+  ),
+  "\u2212": "⁻",
+};
 const HTML_ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",

@@ -10,6 +10,8 @@ assert.strictEqual(cleanKursText("Mis atomi (A<sub>r</sub> = 64)"), "Mis atomi (
 assert.strictEqual(cleanKursText("H<sub>2</sub>SO<sub>4</sub>"), "H₂SO₄");
 assert.strictEqual(cleanKursText("Ca(OH)<sub>2</sub>"), "Ca(OH)₂");
 assert.strictEqual(cleanKursText("1,67·10<sup>-24</sup> g"), "1,67·10⁻²⁴ g");
+assert.strictEqual(cleanKursText("Cl<sup>−</sup> va SO<sub>4</sub><sup>2−</sup>"), "Cl⁻ va SO₄²⁻");
+assert.strictEqual(cleanKursText("H<sup>δ+</sup>, Cl<sup>δ−</sup>"), "Hδ⁺, Clδ⁻");
 assert.strictEqual(cleanKursText("M<sub>r</sub>"), "Mᵣ");
 // Unicode'da yo'q harf o'zgarishsiz qoladi
 assert.strictEqual(cleanKursText("X<sub>q</sub>"), "Xq");
@@ -17,8 +19,12 @@ assert.strictEqual(cleanKursText("<b>Qalin</b> va <i>yotiq</i>"), "Qalin va yoti
 assert.strictEqual(cleanKursText("A &amp; B &lt; C &#8594; D"), "A & B < C → D");
 assert.strictEqual(cleanKursText("Bir<br/>ikki"), "Bir ikki");
 assert.strictEqual(cleanKursText("  oddiy matn  "), "oddiy matn");
-// Teg bo'lmagan "<" belgisi saqlanadi
+// Teg bo'lmagan "<" va ">" belgilari saqlanadi
 assert.strictEqual(cleanKursText("p < e emas"), "p < e emas");
+assert.strictEqual(
+  cleanKursText("Metallar < 2,0 (elektron beradi); metalmaslar > 2,0 (elektron tortadi)"),
+  "Metallar < 2,0 (elektron beradi); metalmaslar > 2,0 (elektron tortadi)"
+);
 
 const res = validateKursDarslarPayload([
   {
