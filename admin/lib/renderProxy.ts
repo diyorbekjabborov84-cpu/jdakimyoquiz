@@ -24,16 +24,30 @@ export async function proxyRenderJson(
     return NextResponse.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401 });
   }
 
+  let body: string | undefined;
+  if (method !== "GET" && options?.forwardBody !== false) {
+    try {
+      const parsedBody = await req.json();
+      body = JSON.stringify(parsedBody);
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "INVALID_JSON",
+          message: "So'rov tanasi to'g'ri JSON formatida bo'lishi kerak.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   try {
     const renderUrl = getRenderApiUrl();
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
     };
 
-    let body: string | undefined;
-    if (method !== "GET" && options?.forwardBody !== false) {
-      const parsedBody = await req.json();
-      body = JSON.stringify(parsedBody);
+    if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }
 
@@ -45,8 +59,24 @@ export async function proxyRenderJson(
       signal: AbortSignal.timeout(options?.timeoutMs ?? 15000),
     });
 
-    const data = await response.json();
-    return NextResponse.json(data, { status: response.status });
+    if (response.status === 204) {
+      return NextResponse.json({ ok: true }, { status: 200 });
+    }
+
+    const rawText = await response.text();
+    try {
+      const data = JSON.parse(rawText);
+      return NextResponse.json(data, { status: response.status });
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "INVALID_UPSTREAM_RESPONSE",
+          message: "Render serveri kutilmagan javob qaytardi.",
+        },
+        { status: response.status >= 400 ? response.status : 502 }
+      );
+    }
   } catch {
     return NextResponse.json(
       {
@@ -85,13 +115,21 @@ export async function proxyRenderRaw(
       try {
         return NextResponse.json(JSON.parse(text), { status: response.status });
       } catch {
-        return new NextResponse(text, { status: response.status });
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "INVALID_UPSTREAM_RESPONSE",
+            message: "Eksport javobini o'qib bo'lmadi.",
+          },
+          { status: response.status >= 400 ? response.status : 502 }
+        );
       }
     }
 
     const arrayBuffer = await response.arrayBuffer();
     const headers = new Headers();
     headers.set("Content-Type", contentType);
+    headers.set("Cache-Control", "no-store");
     const disposition = response.headers.get("content-disposition");
     if (disposition) {
       headers.set("Content-Disposition", disposition);

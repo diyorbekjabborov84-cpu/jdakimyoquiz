@@ -725,11 +725,14 @@ export async function getStudentProgressReport(
   const privateAttempts = trackFilteredAttempts.filter((a) => a.scope === "private");
   const groupAttempts = trackFilteredAttempts.filter((a) => a.scope === "group");
 
-  const loadedModules = getKursLessons(
-    trackFilter !== "all" && isValidKursTrackId(trackFilter)
-      ? { trackId: trackFilter }
-      : undefined
-  ).filter((m) => m.testlarSoni > 0);
+  const loadedModules =
+    trackFilter === "asosiy"
+      ? []
+      : getKursLessons(
+          trackFilter !== "all" && isValidKursTrackId(trackFilter)
+            ? { trackId: trackFilter }
+            : undefined
+        ).filter((m) => m.testlarSoni > 0);
 
   const moduleMatrix: StudentModuleMatrixRow[] = loadedModules.map((m) => ({
     quizId: m.quizId,

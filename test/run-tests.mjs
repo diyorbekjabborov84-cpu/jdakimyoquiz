@@ -38,6 +38,7 @@ const allTestFiles = [
   "multi-course.test.ts",
   "results-analytics.test.ts",
   "student-stats.test.ts",
+  "admin-phase5-bff.test.ts",
 ];
 const requested = process.argv.slice(2);
 const testFiles = requested.length ? requested : allTestFiles;

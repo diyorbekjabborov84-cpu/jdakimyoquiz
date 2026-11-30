@@ -72,6 +72,7 @@ export default function ResultsPage() {
   const [selectedSessionMeta, setSelectedSessionMeta] = useState<Partial<QuizSessionItem> | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
 
   const fetchResults = async (overrides?: {
     scope?: "all" | ResultScope;
@@ -162,29 +163,67 @@ export default function ResultsPage() {
     void fetchResults();
   }, [isReady]);
 
+  useEffect(() => {
+    if (!selectedSessionId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedSessionId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedSessionId]);
+
   const handleOpenLeaderboard = async (session: QuizSessionItem) => {
     setSelectedSessionId(session.sessionId);
     setSelectedSessionTitle(`${session.groupTitle || `Chat ${session.chatId}`} — ${session.quizTitle}`);
     setSelectedSessionMeta(session);
     setLeaderboard([]);
+    setLeaderboardError(null);
     setLoadingLeaderboard(true);
 
     try {
       const res = await fetch(`/api/results/${encodeURIComponent(session.sessionId)}`, {
         signal: AbortSignal.timeout(12000),
       });
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setLeaderboard(data.leaderboard || []);
         if (data.sessionInfo) {
           setSelectedSessionMeta(data.sessionInfo);
         }
+      } else {
+        setLeaderboardError(data?.message || "Sessiya reytingini yuklashda xatolik yuz berdi.");
       }
     } catch {
-      // xato holati
+      setLeaderboardError("Server bilan bog'lanishda xatolik yuz berdi.");
     } finally {
       setLoadingLeaderboard(false);
     }
+  };
+
+  const hasActiveFilters =
+    selectedScope !== "all" ||
+    selectedTrackId !== "all" ||
+    selectedQuizId !== "all" ||
+    chatIdFilter.trim() !== "" ||
+    userIdFilter.trim() !== "";
+
+  const handleResetFilters = () => {
+    setSelectedScope("all");
+    setSelectedTrackId("all");
+    setSelectedQuizId("all");
+    setChatIdFilter("");
+    setUserIdFilter("");
+    void fetchResults({
+      scope: "all",
+      trackId: "all",
+      quizId: "all",
+      chatId: "",
+      userId: "",
+    });
   };
 
   return (
@@ -312,6 +351,9 @@ export default function ResultsPage() {
                   className="form-input"
                 >
                   <option value="all">Barcha testlar ({quizzes.length})</option>
+                  {selectedQuizId !== "all" && !quizzes.some((q) => q.id === selectedQuizId) && (
+                    <option value={selectedQuizId}>{selectedQuizId}</option>
+                  )}
                   {quizzes.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.id}: {q.title}
@@ -356,7 +398,7 @@ export default function ResultsPage() {
                 />
               </div>
 
-              <div>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button
                   type="button"
                   onClick={() => fetchResults()}
@@ -365,6 +407,16 @@ export default function ResultsPage() {
                 >
                   Qidirish
                 </button>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="btn btn-outline"
+                    style={{ height: "40px" }}
+                  >
+                    ✖ Tozalash
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -503,6 +555,10 @@ export default function ResultsPage() {
             <div style={{ padding: "1.25rem", overflowY: "auto", flex: 1 }}>
               {loadingLeaderboard ? (
                 <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>Yuklanmoqda...</div>
+              ) : leaderboardError ? (
+                <div className="alert alert-danger" style={{ margin: "1rem 0" }}>
+                  {leaderboardError}
+                </div>
               ) : leaderboard.length === 0 ? (
                 <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>
                   Ushbu sessiya bo&apos;yicha hali natijalar mavjud emas.

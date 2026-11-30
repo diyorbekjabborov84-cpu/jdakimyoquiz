@@ -395,6 +395,11 @@ a {
   transition: all 0.15s ease;
 }
 
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background-color: var(--primary);
   color: white;
@@ -621,5 +626,22 @@ a {
 
   .grid-cards {
     grid-template-columns: 1fr;
+  }
+
+  .page-container {
+    padding: 1rem;
+  }
+
+  .top-header {
+    padding: 0 1rem;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .search-input {
+    min-width: 0 !important;
+    width: 100%;
   }
 }

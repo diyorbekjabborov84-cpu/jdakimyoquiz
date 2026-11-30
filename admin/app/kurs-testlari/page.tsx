@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
@@ -75,8 +75,17 @@ export default function KursTestlariPage() {
   const [uploadMavzu, setUploadMavzu] = useState("");
   const [uploadJsonText, setUploadJsonText] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef<number>(0);
 
   const fetchAll = async (selectedTrack = trackFilter, selectedTur = turFilter) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const currentSeq = ++seqRef.current;
+
     setLoading(true);
     setError(null);
     try {
@@ -86,36 +95,59 @@ export default function KursTestlariPage() {
       const qs = params.toString();
 
       const [tracksRes, darsRes] = await Promise.all([
-        fetch("/api/kurs/tracks", { signal: AbortSignal.timeout(15000) }),
-        fetch(`/api/kurs/darslar${qs ? `?${qs}` : ""}`, { signal: AbortSignal.timeout(15000) }),
+        fetch("/api/kurs/tracks", { signal: controller.signal }),
+        fetch(`/api/kurs/darslar${qs ? `?${qs}` : ""}`, { signal: controller.signal }),
       ]);
+      if (currentSeq !== seqRef.current) return;
 
       if (tracksRes.status === 401 || darsRes.status === 401) {
         router.push("/login");
         return;
       }
 
-      const [tracksData, darsData] = await Promise.all([tracksRes.json(), darsRes.json()]);
-      if (tracksRes.ok && tracksData.ok) {
+      const [tracksData, darsData] = await Promise.all([
+        tracksRes.json().catch(() => null),
+        darsRes.json().catch(() => null),
+      ]);
+      if (currentSeq !== seqRef.current) return;
+
+      if (tracksRes.ok && tracksData?.ok) {
         setTracks(tracksData.tracks || []);
       }
-      if (darsRes.ok && darsData.ok) {
+      if (darsRes.ok && darsData?.ok) {
         setDarslar(darsData.darslar || []);
         setLastLoadedAt(darsData.lastLoadedAt || null);
       } else {
-        setError(darsData.message || "Kurs darslarini yuklashda xatolik yuz berdi.");
+        setError(darsData?.message || "Kurs darslarini yuklashda xatolik yuz berdi.");
       }
-    } catch {
-      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+      if (currentSeq === seqRef.current) {
+        setError("Server bilan bog'lanishda xatolik yuz berdi.");
+      }
     } finally {
-      setLoading(false);
+      if (currentSeq === seqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (!isReady) return;
     void fetchAll(trackFilter, turFilter);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [isReady, trackFilter, turFilter]);
+
+  useEffect(() => {
+    if (!showUploadModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !uploading) setShowUploadModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showUploadModal, uploading]);
 
   const handleReloadCache = async () => {
     setReloading(true);
@@ -147,18 +179,19 @@ export default function KursTestlariPage() {
   const handleJsonFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadError(null);
     try {
       const content = await file.text();
       setUploadJsonText(content);
     } catch {
-      setError("Tanlangan JSON faylni o'qib bo'lmadi.");
+      setUploadError("Tanlangan JSON faylni o'qib bo'lmadi.");
     }
   };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadJsonText.trim()) {
-      setError("JSON fayl tanlang yoki JSON matnini kiriting.");
+      setUploadError("JSON fayl tanlang yoki JSON matnini kiriting.");
       return;
     }
 
@@ -166,11 +199,12 @@ export default function KursTestlariPage() {
     try {
       parsedJson = JSON.parse(uploadJsonText);
     } catch {
-      setError("JSON sintaksisi noto'g'ri. Iltimos to'g'ri JSON formatida kiriting.");
+      setUploadError("JSON sintaksisi noto'g'ri. Iltimos to'g'ri JSON formatida kiriting.");
       return;
     }
 
     setUploading(true);
+    setUploadError(null);
     setError(null);
     setSuccessMsg(null);
 
@@ -201,21 +235,22 @@ export default function KursTestlariPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setShowUploadModal(false);
         setUploadJsonText("");
         setUploadDarsNum("");
         setUploadMavzu("");
+        setUploadError(null);
         setSuccessMsg(
           `Muvaffaqiyatli yuklandi: ${data.uploadedLessons} ta modul (${data.totalQuestions} savol, ${data.totalExercises} mashq). Test ID: ${(data.quizIds || []).join(", ")}`
         );
         await fetchAll(trackFilter, turFilter);
       } else {
-        setError(data.message || "Kurs testlarini yuklashda xatolik yuz berdi.");
+        setUploadError(data?.message || "Kurs testlarini yuklashda xatolik yuz berdi.");
       }
     } catch {
-      setError("Yuklash vaqtida server bilan bog'lanishda xatolik yuz berdi.");
+      setUploadError("Yuklash vaqtida server bilan bog'lanishda xatolik yuz berdi.");
     } finally {
       setUploading(false);
     }
@@ -325,7 +360,10 @@ export default function KursTestlariPage() {
               <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
                 <button
                   type="button"
-                  onClick={() => setShowUploadModal(true)}
+                  onClick={() => {
+                    setUploadError(null);
+                    setShowUploadModal(true);
+                  }}
                   className="btn btn-outline"
                 >
                   📤 JSON Test Yuklash
@@ -493,6 +531,7 @@ export default function KursTestlariPage() {
               <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>📤 Kurs Test Bankini (JSON) Yuklash</h3>
               <button
                 type="button"
+                disabled={uploading}
                 onClick={() => setShowUploadModal(false)}
                 style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.2rem", cursor: "pointer" }}
               >
@@ -501,6 +540,12 @@ export default function KursTestlariPage() {
             </div>
 
             <form onSubmit={handleUploadSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
+              {uploadError && (
+                <div className="alert alert-danger" style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>
+                  {uploadError}
+                </div>
+              )}
+
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.75rem" }}>
                 <div>
                   <label className="form-label" htmlFor="upTrack">Kurs Bo&apos;limi</label>

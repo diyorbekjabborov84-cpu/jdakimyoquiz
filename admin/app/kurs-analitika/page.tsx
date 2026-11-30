@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
@@ -77,6 +77,7 @@ interface ParticipantRankingRow {
 interface AnalyticsResponse {
   ok: boolean;
   error?: string;
+  message?: string;
   trackId: "all" | KursTrackId;
   scope: "all" | ResultScope;
   days: number;
@@ -128,7 +129,15 @@ export default function KursAnalitikaPage() {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"summary" | "attempts" | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef<number>(0);
+
   const fetchAnalytics = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqSeq = ++seqRef.current;
+
     setLoading(true);
     setError(null);
     try {
@@ -140,31 +149,44 @@ export default function KursAnalitikaPage() {
       });
       const res = await fetch(`/api/kurs/analitika?${qs.toString()}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
+      if (reqSeq !== seqRef.current) return;
+
       if (res.status === 401) {
         router.push("/login");
         return;
       }
       const json = (await res.json().catch(() => null)) as AnalyticsResponse | null;
+      if (reqSeq !== seqRef.current) return;
+
       if (!res.ok || !json?.ok) {
-        setError(json?.error || "Kurs analitikasini yuklab bo'lmadi.");
-        setLoading(false);
+        setError(json?.message || json?.error || "Kurs analitikasini yuklab bo'lmadi.");
         return;
       }
       setData(json);
-    } catch {
-      setError("Server bilan aloqa o'rnatib bo'lmadi.");
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+      if (reqSeq === seqRef.current) {
+        setError("Server bilan aloqa o'rnatib bo'lmadi.");
+      }
     } finally {
-      setLoading(false);
+      if (reqSeq === seqRef.current) {
+        setLoading(false);
+      }
     }
   }, [trackId, scope, days, passiveDays, router]);
 
   useEffect(() => {
     if (!isReady) return;
     void fetchAnalytics();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [isReady, fetchAnalytics]);
 
   const handleExportCsv = async (exportType: "summary" | "attempts") => {
+    if (exporting !== null) return;
     setExporting(exportType);
     setError(null);
     let objectUrl: string | null = null;
@@ -182,8 +204,8 @@ export default function KursAnalitikaPage() {
         return;
       }
       if (!res.ok) {
-        const errJson = (await res.json().catch(() => null)) as { error?: string } | null;
-        setError(errJson?.error || "CSV eksport qilishda xatolik yuz berdi.");
+        const errJson = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+        setError(errJson?.message || errJson?.error || "CSV eksport qilishda xatolik yuz berdi.");
         return;
       }
       const blob = await res.blob();
@@ -232,68 +254,23 @@ export default function KursAnalitikaPage() {
             onRetry={retrySession}
           />
 
-          {/* Filters & CSV Export Bar */}
-          <div className="content-card" style={{ marginBottom: "1.25rem" }}>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: "1rem",
-                flexWrap: "wrap",
-                marginBottom: "1rem",
-              }}
-            >
+          {/* Filtrlar va CSV eksport paneli */}
+          <div className="content-card">
+            <div className="card-header">
               <div>
-                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.4rem" }}>
-                  Yo&apos;nalish
-                </div>
-                <div className="filter-strip">
-                  <button
-                    type="button"
-                    onClick={() => setTrackId("all")}
-                    className="btn"
-                    style={{
-                      padding: "0.4rem 0.85rem",
-                      fontSize: "0.82rem",
-                      background: trackId === "all" ? "var(--accent)" : "rgba(255,255,255,0.04)",
-                      color: trackId === "all" ? "#0f172a" : "var(--text-primary)",
-                      border: "1px solid var(--border)",
-                      fontWeight: trackId === "all" ? 700 : 500,
-                    }}
-                  >
-                    🌐 Barcha yo&apos;nalishlar
-                  </button>
-                  {KURS_TRACKS_UI.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTrackId(t.id)}
-                      className="btn"
-                      style={{
-                        padding: "0.4rem 0.85rem",
-                        fontSize: "0.82rem",
-                        background: trackId === t.id ? t.badgeColor : "rgba(255,255,255,0.04)",
-                        color: trackId === t.id ? "#0f172a" : "var(--text-primary)",
-                        border: "1px solid var(--border)",
-                        fontWeight: trackId === t.id ? 700 : 500,
-                      }}
-                    >
-                      {t.icon} {t.shortTitle}
-                    </button>
-                  ))}
-                </div>
+                <h3 className="card-title">📈 Tahlil filtrlari va CSV eksport</h3>
+                <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                  Yo&apos;nalishlar, shaxsiy/guruh kesimi, kunlik faollik va passiv o&apos;quvchilar monitoringi
+                </p>
               </div>
-
               <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => void handleExportCsv("summary")}
                   disabled={exporting !== null}
-                  className="btn"
+                  className="btn btn-outline"
                   style={{
-                    background: "rgba(16, 185, 129, 0.15)",
-                    border: "1px solid rgba(16, 185, 129, 0.35)",
+                    borderColor: "rgba(16, 185, 129, 0.45)",
                     color: "#34d399",
                   }}
                 >
@@ -303,10 +280,9 @@ export default function KursAnalitikaPage() {
                   type="button"
                   onClick={() => void handleExportCsv("attempts")}
                   disabled={exporting !== null}
-                  className="btn"
+                  className="btn btn-outline"
                   style={{
-                    background: "rgba(56, 189, 248, 0.15)",
-                    border: "1px solid rgba(56, 189, 248, 0.35)",
+                    borderColor: "rgba(56, 189, 248, 0.45)",
                     color: "#38bdf8",
                   }}
                 >
@@ -323,8 +299,46 @@ export default function KursAnalitikaPage() {
               </div>
             </div>
 
+            <div className="filter-strip">
+              <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Yo&apos;nalish:</span>
+              <button
+                type="button"
+                onClick={() => setTrackId("all")}
+                className={`btn ${trackId === "all" ? "btn-primary" : "btn-outline"}`}
+                style={{ padding: "0.35rem 0.8rem", fontSize: "0.8rem" }}
+              >
+                🌐 Barcha yo&apos;nalishlar
+              </button>
+              {KURS_TRACKS_UI.map((t) => {
+                const active = trackId === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTrackId(t.id)}
+                    className={`btn ${active ? "" : "btn-outline"}`}
+                    style={
+                      active
+                        ? {
+                            padding: "0.35rem 0.8rem",
+                            fontSize: "0.8rem",
+                            background: t.badgeColor,
+                            color: "#0b0f19",
+                            borderColor: t.badgeColor,
+                            fontWeight: 700,
+                          }
+                        : { padding: "0.35rem 0.8rem", fontSize: "0.8rem" }
+                    }
+                  >
+                    {t.icon} {t.shortTitle}
+                  </button>
+                );
+              })}
+            </div>
+
             <div
               style={{
+                padding: "0.85rem 1.25rem",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
@@ -336,7 +350,7 @@ export default function KursAnalitikaPage() {
                 <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
                   Muhit (Scope)
                 </div>
-                <div className="filter-strip">
+                <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
                   {(
                     [
                       { id: "all", label: "Barchasi" },
@@ -348,15 +362,8 @@ export default function KursAnalitikaPage() {
                       key={opt.id}
                       type="button"
                       onClick={() => setScope(opt.id)}
-                      className="btn"
-                      style={{
-                        padding: "0.35rem 0.75rem",
-                        fontSize: "0.8rem",
-                        background: scope === opt.id ? "var(--accent)" : "rgba(255,255,255,0.04)",
-                        color: scope === opt.id ? "#0f172a" : "var(--text-primary)",
-                        border: "1px solid var(--border)",
-                        fontWeight: scope === opt.id ? 700 : 500,
-                      }}
+                      className={`btn ${scope === opt.id ? "btn-primary" : "btn-outline"}`}
+                      style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
                     >
                       {opt.label}
                     </button>
@@ -369,21 +376,14 @@ export default function KursAnalitikaPage() {
                   <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
                     Faollik davri
                   </div>
-                  <div className="filter-strip">
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                     {([7, 14, 30] as const).map((d) => (
                       <button
                         key={d}
                         type="button"
                         onClick={() => setDays(d)}
-                        className="btn"
-                        style={{
-                          padding: "0.35rem 0.7rem",
-                          fontSize: "0.8rem",
-                          background: days === d ? "var(--accent)" : "rgba(255,255,255,0.04)",
-                          color: days === d ? "#0f172a" : "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          fontWeight: days === d ? 700 : 500,
-                        }}
+                        className={`btn ${days === d ? "btn-primary" : "btn-outline"}`}
+                        style={{ padding: "0.35rem 0.7rem", fontSize: "0.8rem" }}
                       >
                         {d} kun
                       </button>
@@ -395,25 +395,32 @@ export default function KursAnalitikaPage() {
                   <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
                     Passivlik chegarasi
                   </div>
-                  <div className="filter-strip">
-                    {([3, 5, 7, 14] as const).map((pd) => (
-                      <button
-                        key={pd}
-                        type="button"
-                        onClick={() => setPassiveDays(pd)}
-                        className="btn"
-                        style={{
-                          padding: "0.35rem 0.7rem",
-                          fontSize: "0.8rem",
-                          background: passiveDays === pd ? "#f59e0b" : "rgba(255,255,255,0.04)",
-                          color: passiveDays === pd ? "#0f172a" : "var(--text-primary)",
-                          border: "1px solid var(--border)",
-                          fontWeight: passiveDays === pd ? 700 : 500,
-                        }}
-                      >
-                        {pd}+ kun
-                      </button>
-                    ))}
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                    {([3, 5, 7, 14] as const).map((pd) => {
+                      const active = passiveDays === pd;
+                      return (
+                        <button
+                          key={pd}
+                          type="button"
+                          onClick={() => setPassiveDays(pd)}
+                          className={`btn ${active ? "" : "btn-outline"}`}
+                          style={
+                            active
+                              ? {
+                                  padding: "0.35rem 0.7rem",
+                                  fontSize: "0.8rem",
+                                  background: "#f59e0b",
+                                  color: "#0b0f19",
+                                  borderColor: "#f59e0b",
+                                  fontWeight: 700,
+                                }
+                              : { padding: "0.35rem 0.7rem", fontSize: "0.8rem" }
+                          }
+                        >
+                          {pd}+ kun
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -436,8 +443,8 @@ export default function KursAnalitikaPage() {
 
           {data && kpis && (
             <>
-              {/* KPI Grid */}
-              <div className="grid-cards" style={{ marginBottom: "1.25rem" }}>
+              {/* KPI kartalari */}
+              <div className="grid-cards">
                 <StatCard
                   title="Faol / Jami o'quvchilar"
                   value={`${kpis.activeParticipantsInPeriod} / ${kpis.totalParticipants}`}
@@ -464,12 +471,9 @@ export default function KursAnalitikaPage() {
                 />
               </div>
 
-              {/* Pure-CSS Daily Activity Vertical Bar Chart */}
-              <div className="content-card" style={{ marginBottom: "1.25rem" }}>
-                <div
-                  className="card-header"
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}
-                >
+              {/* Sof CSS kunlik faollik ustunli grafigi */}
+              <div className="content-card">
+                <div className="card-header">
                   <h3 className="card-title">📅 Kunlik faollik grafigi (oxirgi {data.days} kun)</h3>
                   <div style={{ display: "flex", gap: "1rem", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
@@ -499,111 +503,124 @@ export default function KursAnalitikaPage() {
                   </div>
                 </div>
 
-                {dailyActivity.length === 0 ? (
-                  <p style={{ color: "var(--text-secondary)", margin: 0 }}>
-                    Tanlangan davr uchun kunlik faollik ma&apos;lumotlari yo&apos;q.
-                  </p>
-                ) : (
-                  <div style={{ overflowX: "auto", paddingBottom: "0.5rem" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-end",
-                        gap: "0.45rem",
-                        minWidth: `${Math.max(520, dailyActivity.length * 36)}px`,
-                        height: "220px",
-                        paddingTop: "1.75rem",
-                        paddingLeft: "0.25rem",
-                        paddingRight: "0.25rem",
-                        borderBottom: "1px solid var(--border)",
-                      }}
-                    >
-                      {dailyActivity.map((day) => {
-                        const barAreaHeight = 150;
-                        const totalHeight = day.total > 0 ? Math.max(6, Math.round((day.total / maxDailyTotal) * barAreaHeight)) : 2;
-                        const privRatio = day.total > 0 ? day.privateCount / day.total : 0;
-                        const privHeight = day.total > 0 ? Math.round(totalHeight * privRatio) : 0;
-                        const grpHeight = day.total > 0 ? Math.max(0, totalHeight - privHeight) : 0;
-                        const shortDate = day.date.slice(5);
+                <div style={{ padding: "1.25rem" }}>
+                  {dailyActivity.length === 0 ? (
+                    <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+                      Tanlangan davr uchun kunlik faollik ma&apos;lumotlari yo&apos;q.
+                    </p>
+                  ) : (
+                    <div style={{ overflowX: "auto", paddingBottom: "0.5rem" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-end",
+                          gap: "0.45rem",
+                          minWidth: `${Math.max(520, dailyActivity.length * 36)}px`,
+                          height: "220px",
+                          paddingTop: "1.75rem",
+                          paddingLeft: "0.25rem",
+                          paddingRight: "0.25rem",
+                          borderBottom: "1px solid var(--border-color)",
+                        }}
+                      >
+                        {dailyActivity.map((day) => {
+                          const barAreaHeight = 150;
+                          const totalHeight =
+                            day.total > 0
+                              ? Math.max(6, Math.round((day.total / maxDailyTotal) * barAreaHeight))
+                              : 2;
+                          let privHeight =
+                            day.total > 0 && day.privateCount > 0
+                              ? Math.max(2, Math.round(totalHeight * (day.privateCount / day.total)))
+                              : 0;
+                          let grpHeight =
+                            day.total > 0 && day.groupCount > 0
+                              ? Math.max(2, totalHeight - privHeight)
+                              : 0;
+                          if (privHeight + grpHeight > totalHeight && privHeight > 2) {
+                            privHeight = Math.max(2, totalHeight - grpHeight);
+                          }
+                          const shortDate = day.date.slice(5);
 
-                        return (
-                          <div
-                            key={day.date}
-                            title={`${day.date}: Jami ${day.total} ta (Shaxsiy: ${day.privateCount}, Guruh: ${day.groupCount}) • ${day.uniqueStudents} o'quvchi • O'rtacha ${day.avgPercentage}%`}
-                            style={{
-                              flex: "1 1 0",
-                              minWidth: "28px",
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              justifyContent: "flex-end",
-                              height: "100%",
-                            }}
-                          >
+                          return (
                             <div
+                              key={day.date}
+                              title={`${day.date}: Jami ${day.total} ta (Shaxsiy: ${day.privateCount}, Guruh: ${day.groupCount}) • ${day.uniqueStudents} o'quvchi • O'rtacha ${day.avgPercentage}%`}
                               style={{
-                                fontSize: "0.7rem",
-                                color: day.total > 0 ? "var(--text-primary)" : "var(--text-secondary)",
-                                fontWeight: day.total > 0 ? 600 : 400,
-                                marginBottom: "4px",
-                              }}
-                            >
-                              {day.total}
-                            </div>
-
-                            <div
-                              style={{
-                                width: "100%",
-                                maxWidth: "26px",
-                                height: `${totalHeight}px`,
+                                flex: "1 1 0",
+                                minWidth: "28px",
                                 display: "flex",
                                 flexDirection: "column",
+                                alignItems: "center",
                                 justifyContent: "flex-end",
-                                borderRadius: "5px 5px 0 0",
-                                overflow: "hidden",
-                                background: day.total === 0 ? "rgba(148,163,184,0.18)" : "transparent",
+                                height: "100%",
                               }}
                             >
-                              {grpHeight > 0 && (
-                                <div
-                                  style={{
-                                    width: "100%",
-                                    height: `${grpHeight}px`,
-                                    background: "#a78bfa",
-                                  }}
-                                />
-                              )}
-                              {privHeight > 0 && (
-                                <div
-                                  style={{
-                                    width: "100%",
-                                    height: `${privHeight}px`,
-                                    background: "#38bdf8",
-                                  }}
-                                />
-                              )}
-                            </div>
+                              <div
+                                style={{
+                                  fontSize: "0.7rem",
+                                  color: day.total > 0 ? "var(--text-primary)" : "var(--text-muted)",
+                                  fontWeight: day.total > 0 ? 600 : 400,
+                                  marginBottom: "4px",
+                                }}
+                              >
+                                {day.total}
+                              </div>
 
-                            <div
-                              style={{
-                                fontSize: "0.68rem",
-                                color: "var(--text-secondary)",
-                                marginTop: "6px",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {shortDate}
+                              <div
+                                style={{
+                                  width: "100%",
+                                  maxWidth: "26px",
+                                  height: `${totalHeight}px`,
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "flex-end",
+                                  borderRadius: "5px 5px 0 0",
+                                  overflow: "hidden",
+                                  background: day.total === 0 ? "rgba(148,163,184,0.18)" : "transparent",
+                                }}
+                              >
+                                {grpHeight > 0 && (
+                                  <div
+                                    style={{
+                                      width: "100%",
+                                      height: `${grpHeight}px`,
+                                      background: "#a78bfa",
+                                    }}
+                                  />
+                                )}
+                                {privHeight > 0 && (
+                                  <div
+                                    style={{
+                                      width: "100%",
+                                      height: `${privHeight}px`,
+                                      background: "#38bdf8",
+                                    }}
+                                  />
+                                )}
+                              </div>
+
+                              <div
+                                style={{
+                                  fontSize: "0.68rem",
+                                  color: "var(--text-secondary)",
+                                  marginTop: "6px",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {shortDate}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
-              {/* Passive Student Monitoring Table */}
-              <div className="content-card" style={{ marginBottom: "1.25rem" }}>
+              {/* Passiv o'quvchilar nazorati */}
+              <div className="content-card">
                 <div className="card-header">
                   <h3 className="card-title">
                     ⏰ Passiv o&apos;quvchilar nazorati ({data.passiveDays}+ kun faolsiz) — {passiveParticipants.length} ta
@@ -611,7 +628,7 @@ export default function KursAnalitikaPage() {
                 </div>
 
                 {passiveParticipants.length === 0 ? (
-                  <p style={{ color: "#34d399", margin: 0 }}>
+                  <p style={{ padding: "1.5rem", color: "#34d399", margin: 0 }}>
                     ✅ Ajoyib! Tanlangan chegara bo&apos;yicha passiv o&apos;quvchilar yo&apos;q.
                   </p>
                 ) : (
@@ -632,8 +649,8 @@ export default function KursAnalitikaPage() {
                           <tr key={p.userId}>
                             <td>
                               <Link
-                                href={`/kurs-ishtirokchilari/${p.userId}`}
-                                style={{ fontWeight: 700, color: "var(--accent)", textDecoration: "none" }}
+                                href={`/kurs-ishtirokchilari/${encodeURIComponent(String(p.userId))}`}
+                                style={{ fontWeight: 700, color: "#60a5fa", textDecoration: "underline" }}
                               >
                                 {p.ism}
                               </Link>
@@ -668,20 +685,12 @@ export default function KursAnalitikaPage() {
                             </td>
                             <td>
                               <span
-                                style={{
-                                  fontSize: "0.78rem",
-                                  padding: "2px 8px",
-                                  borderRadius: "999px",
-                                  fontWeight: 700,
-                                  background:
-                                    p.daysSinceLastActivity === null || p.daysSinceLastActivity >= 10
-                                      ? "rgba(239, 68, 68, 0.16)"
-                                      : "rgba(245, 158, 11, 0.16)",
-                                  color:
-                                    p.daysSinceLastActivity === null || p.daysSinceLastActivity >= 10
-                                      ? "#f87171"
-                                      : "#fbbf24",
-                                }}
+                                className={
+                                  p.daysSinceLastActivity === null || p.daysSinceLastActivity >= 10
+                                    ? "badge badge-danger"
+                                    : "badge badge-warning"
+                                }
+                                style={{ textTransform: "none" }}
                               >
                                 {p.daysSinceLastActivity === null
                                   ? "Hali yechmagan"
@@ -696,14 +705,13 @@ export default function KursAnalitikaPage() {
                             </td>
                             <td>
                               <Link
-                                href={`/kurs-ishtirokchilari/${p.userId}`}
-                                className="btn"
+                                href={`/kurs-ishtirokchilari/${encodeURIComponent(String(p.userId))}`}
+                                className="btn btn-outline"
                                 style={{
                                   padding: "0.3rem 0.65rem",
                                   fontSize: "0.78rem",
-                                  background: "rgba(56, 189, 248, 0.14)",
-                                  color: "#38bdf8",
-                                  border: "1px solid rgba(56, 189, 248, 0.3)",
+                                  borderColor: "rgba(59, 130, 246, 0.4)",
+                                  color: "#60a5fa",
                                 }}
                               >
                                 Batafsil →
@@ -717,8 +725,8 @@ export default function KursAnalitikaPage() {
                 )}
               </div>
 
-              {/* Difficult Lessons Ranking */}
-              <div className="content-card" style={{ marginBottom: "1.25rem" }}>
+              {/* Eng qiyin mavzular va darslar */}
+              <div className="content-card">
                 <div className="card-header">
                   <h3 className="card-title">
                     ⚠️ Eng qiyin mavzular va darslar — {difficultLessons.length} ta
@@ -726,7 +734,7 @@ export default function KursAnalitikaPage() {
                 </div>
 
                 {difficultLessons.length === 0 ? (
-                  <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+                  <p style={{ padding: "1.5rem", color: "var(--text-secondary)", margin: 0 }}>
                     Hozircha qiyinlik reytingini shakllantirish uchun yetarli urinishlar yo&apos;q.
                   </p>
                 ) : (
@@ -769,7 +777,7 @@ export default function KursAnalitikaPage() {
                               <td>
                                 <Link
                                   href={`/results?quizId=${encodeURIComponent(lesson.quizId)}`}
-                                  style={{ fontWeight: 600, color: "var(--text-primary)", textDecoration: "none" }}
+                                  style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
                                 >
                                   {lesson.quizTitle}
                                 </Link>
@@ -818,7 +826,7 @@ export default function KursAnalitikaPage() {
                 )}
               </div>
 
-              {/* Active Student Rankings */}
+              {/* Ishtirokchilar faollik reytingi */}
               <div className="content-card">
                 <div className="card-header">
                   <h3 className="card-title">
@@ -827,7 +835,7 @@ export default function KursAnalitikaPage() {
                 </div>
 
                 {participantRankings.length === 0 ? (
-                  <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+                  <p style={{ padding: "1.5rem", color: "var(--text-secondary)", margin: 0 }}>
                     Ishtirokchilar reytingi hozircha bo&apos;sh.
                   </p>
                 ) : (
@@ -852,8 +860,8 @@ export default function KursAnalitikaPage() {
                             </td>
                             <td>
                               <Link
-                                href={`/kurs-ishtirokchilari/${r.userId}`}
-                                style={{ fontWeight: 700, color: "var(--accent)", textDecoration: "none" }}
+                                href={`/kurs-ishtirokchilari/${encodeURIComponent(String(r.userId))}`}
+                                style={{ fontWeight: 700, color: "#60a5fa", textDecoration: "underline" }}
                               >
                                 {r.ism}
                               </Link>

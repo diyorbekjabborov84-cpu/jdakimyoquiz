@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_SESSION_COOKIE } from "@/lib/auth";
-import { verifyMutationOrigin, handleCsrfError } from "@/lib/csrf";
+import { ADMIN_SESSION_COOKIE } from "../../../../lib/auth";
+import { verifyMutationOrigin, handleCsrfError } from "../../../../lib/csrf";
 
 export async function POST(req: NextRequest) {
   const originCheck = verifyMutationOrigin(req);

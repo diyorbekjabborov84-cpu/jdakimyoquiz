@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRenderApiUrl } from "@/lib/auth";
+import { getRenderApiUrl } from "../../../lib/auth";
 
 export async function GET() {
   const start = Date.now();

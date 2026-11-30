@@ -54,6 +54,7 @@ export default function KursIshtirokchilariPage() {
   const [editIsm, setEditIsm] = useState("");
   const [editTracks, setEditTracks] = useState<KursTrackId[]>(["k0_ch1"]);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -181,11 +182,21 @@ export default function KursIshtirokchilariPage() {
     return [...list, trackId];
   };
 
+  useEffect(() => {
+    if (!editingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !savingEdit) setEditingItem(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingItem, savingEdit]);
+
   const handleAddParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedId = newUserId.trim();
-    if (!/^\d+$/.test(trimmedId)) {
-      setError("Telegram User ID faqat musbat raqamlardan iborat bo'lishi kerak.");
+    const numId = Number(trimmedId);
+    if (!/^\d+$/.test(trimmedId) || !Number.isSafeInteger(numId) || numId <= 0) {
+      setError("Telegram User ID musbat butun son bo'lishi kerak.");
       return;
     }
     if (newTracks.length === 0) {
@@ -202,7 +213,7 @@ export default function KursIshtirokchilariPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: trimmedId,
+          userId: numId,
           ism: newIsm.trim() || undefined,
           tracks: newTracks,
         }),
@@ -213,14 +224,14 @@ export default function KursIshtirokchilariPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setNewUserId("");
         setNewIsm("");
         setSuccessMsg(`Ishtirokchi (${trimmedId}) muvaffaqiyatli qo'shildi.`);
-        fetchParticipants(searchTerm, trackFilter, null);
+        void fetchParticipants(searchTerm, trackFilter, null);
       } else {
-        setError(data.message || "Ishtirokchini qo'shishda xatolik yuz berdi.");
+        setError(data?.message || "Ishtirokchini qo'shishda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
@@ -230,6 +241,7 @@ export default function KursIshtirokchilariPage() {
   };
 
   const openEditModal = (item: KursParticipant) => {
+    setEditError(null);
     setEditingItem(item);
     setEditIsm(item.ism || "");
     setEditTracks(
@@ -241,12 +253,13 @@ export default function KursIshtirokchilariPage() {
     e.preventDefault();
     if (!editingItem) return;
     if (editTracks.length === 0) {
-      setError("Ishtirokchi uchun kamida bitta kurs bo'limi belgilangan bo'lishi kerak.");
+      setEditError("Ishtirokchi uchun kamida bitta kurs bo'limi belgilangan bo'lishi kerak.");
       return;
     }
 
     const userIdStr = String(editingItem.userId);
     setSavingEdit(true);
+    setEditError(null);
     setError(null);
     setSuccessMsg(null);
 
@@ -263,24 +276,32 @@ export default function KursIshtirokchilariPage() {
         router.push("/login");
         return;
       }
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        const updatedTracks: KursTrackId[] =
+          Array.isArray(data.participant?.tracks) && data.participant.tracks.length > 0
+            ? data.participant.tracks
+            : editTracks;
+        const staysInView = !trackFilter || updatedTracks.includes(trackFilter);
         setParticipants((prev) =>
           prev
             .map((p) =>
               String(p.userId) === userIdStr
-                ? { ...p, ism: data.participant?.ism ?? editIsm.trim(), tracks: editTracks }
+                ? { ...p, ism: data.participant?.ism ?? editIsm.trim(), tracks: updatedTracks }
                 : p
             )
             .filter((p) => !trackFilter || (p.tracks || ["k0_ch1"]).includes(trackFilter))
         );
+        if (!staysInView) {
+          setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
+        }
         setSuccessMsg(`Ishtirokchi (${userIdStr}) ma'lumotlari va kurs bo'limlari yangilandi.`);
         setEditingItem(null);
       } else {
-        setError(data.message || "Ma'lumotlarni saqlashda xatolik yuz berdi.");
+        setEditError(data?.message || "Ma'lumotlarni saqlashda xatolik yuz berdi.");
       }
     } catch {
-      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+      setEditError("Server bilan bog'lanishda xatolik yuz berdi.");
     } finally {
       setSavingEdit(false);
     }
@@ -723,6 +744,12 @@ export default function KursIshtirokchilariPage() {
             </div>
 
             <form onSubmit={handleSaveEdit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              {editError && (
+                <div className="alert alert-danger" style={{ marginBottom: 0 }}>
+                  {editError}
+                </div>
+              )}
+
               <div>
                 <label className="form-label" htmlFor="editIsmInput">
                   Ism / Izoh

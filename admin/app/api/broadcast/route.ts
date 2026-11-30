@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_SESSION_COOKIE, getRenderApiUrl } from "@/lib/auth";
-import { verifyMutationOrigin, handleCsrfError } from "@/lib/csrf";
+import { ADMIN_SESSION_COOKIE, getRenderApiUrl } from "../../../lib/auth";
+import { verifyMutationOrigin, handleCsrfError } from "../../../lib/csrf";
 
 export const maxDuration = 60;
 

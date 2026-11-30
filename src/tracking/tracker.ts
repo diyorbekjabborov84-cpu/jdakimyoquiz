@@ -393,9 +393,26 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
     groupsCol.where("mode", "==", "kurs_org_0").count().get(),
     groupsCol.where("mode", "==", "ochiq_emas").count().get(),
   ]);
+  const mapGroupDoc = (doc: any): GroupRecord => {
+    const data = doc.data();
+    return {
+      chatId: data.chatId ?? doc.id,
+      title: data.title || "Nomsiz guruh",
+      type: data.type || "group",
+      status: data.status || "active",
+      mode: isValidGroupMode(data.mode) ? data.mode : "asosiy",
+      memberCount: data.memberCount ?? null,
+      lastActivity: data.lastActivity || data.updatedAt || "",
+      updatedAt: data.updatedAt || "",
+      statusUpdatedAt: data.statusUpdatedAt,
+      createdAt: data.createdAt,
+    };
+  };
+
   const k0Ch1Count = kursLegacySnap.data().count + kursCh1Snap.data().count;
   const k0Ch2Count = kursCh2Snap.data().count;
   const org0Count = kursOrgSnap.data().count;
+  const legacyKursCount = kursLegacySnap.data().count;
   const modeCounts: GroupModeCounts = {
     asosiy: asosiyCountSnap.data().count,
     kurs: k0Ch1Count + k0Ch2Count + org0Count,
@@ -408,6 +425,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   };
 
   const q = options.query?.trim();
+  const shouldMergeLegacyCh1 = modeFilter === "kurs_k0_ch1" && legacyKursCount > 0;
 
   // 1. Aniq sonli Chat ID bo'yicha qidiruv (masalan: -10012345678 yoki 123456)
   if (q && /^-?\d+$/.test(q)) {
@@ -415,7 +433,11 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
     if (idDoc.exists) {
       const data = idDoc.data()!;
       const docMode: GroupShellMode = isValidGroupMode(data.mode) ? data.mode : "asosiy";
-      if (modeFilter && docMode !== modeFilter) {
+      const modeMatches =
+        !modeFilter ||
+        docMode === modeFilter ||
+        (modeFilter === "kurs_k0_ch1" && docMode === "kurs");
+      if (!modeMatches) {
         return {
           groups: [],
           nextCursor: null,
@@ -425,20 +447,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
         };
       }
       return {
-        groups: [
-          {
-            chatId: data.chatId ?? idDoc.id,
-            title: data.title || "Nomsiz guruh",
-            type: data.type || "group",
-            status: data.status || "active",
-            mode: docMode,
-            memberCount: data.memberCount ?? null,
-            lastActivity: data.lastActivity || data.updatedAt || "",
-            updatedAt: data.updatedAt || "",
-            statusUpdatedAt: data.statusUpdatedAt,
-            createdAt: data.createdAt,
-          },
-        ],
+        groups: [mapGroupDoc(idDoc)],
         nextCursor: null,
         hasMore: false,
         total: 1,
@@ -457,6 +466,67 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   // 2. Matnli qidiruv (guruh sarlavhasi prefixi + ixtiyoriy mode filtri)
   if (q) {
     const qLower = q.toLowerCase();
+
+    if (shouldMergeLegacyCh1) {
+      let offset = 0;
+      if (parsedCursor) {
+        if (
+          parsedCursor.type !== "group_merged_search" ||
+          parsedCursor.q !== qLower ||
+          parsedCursor.mode !== modeFilter ||
+          typeof parsedCursor.offset !== "number" ||
+          parsedCursor.offset < 0
+        ) {
+          throw new InvalidCursorError();
+        }
+        offset = parsedCursor.offset;
+      }
+
+      const fetchWindow = Math.min(offset + limit + 1, 500);
+      const buildSearchQ = (targetMode: "kurs_k0_ch1" | "kurs") =>
+        groupsCol
+          .where("mode", "==", targetMode)
+          .where("titleLower", ">=", qLower)
+          .where("titleLower", "<=", qLower + "\uf8ff");
+
+      const q1 = buildSearchQ("kurs_k0_ch1");
+      const q2 = buildSearchQ("kurs");
+      const [c1, c2, s1, s2] = await Promise.all([
+        q1.count().get(),
+        q2.count().get(),
+        q1.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
+        q2.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
+      ]);
+
+      const mergedMap = new Map<string, any>();
+      for (const d of [...s1.docs, ...s2.docs]) {
+        if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+      }
+      const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
+        const ta = String(a.data().titleLower || "");
+        const tb = String(b.data().titleLower || "");
+        if (ta !== tb) return ta < tb ? -1 : 1;
+        return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+      });
+
+      const sliced = sortedDocs.slice(offset, offset + limit);
+      const hasMore = sortedDocs.length > offset + limit;
+      return {
+        groups: sliced.map(mapGroupDoc),
+        nextCursor: hasMore
+          ? encodeCursor({
+              type: "group_merged_search",
+              q: qLower,
+              mode: modeFilter,
+              offset: offset + sliced.length,
+            })
+          : null,
+        hasMore,
+        total: c1.data().count + c2.data().count,
+        modeCounts,
+      };
+    }
+
     let queryBase: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
     queryBase = queryBase
       .where("titleLower", ">=", qLower)
@@ -488,21 +558,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
     const hasMore = snapshot.docs.length > limit;
     const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
 
-    const items: GroupRecord[] = docs.map((doc: any) => {
-      const data = doc.data();
-      return {
-        chatId: data.chatId ?? doc.id,
-        title: data.title || "Nomsiz guruh",
-        type: data.type || "group",
-        status: data.status || "active",
-        mode: isValidGroupMode(data.mode) ? data.mode : "asosiy",
-        memberCount: data.memberCount ?? null,
-        lastActivity: data.lastActivity || data.updatedAt || "",
-        updatedAt: data.updatedAt || "",
-        statusUpdatedAt: data.statusUpdatedAt,
-        createdAt: data.createdAt,
-      };
-    });
+    const items: GroupRecord[] = docs.map(mapGroupDoc);
 
     const lastDoc = docs[docs.length - 1];
     const nextCursor =
@@ -526,6 +582,64 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   }
 
   // 3. Standart tartiblangan ro'yxat (Firestore mode filtri + lastActivity desc + __name__ desc)
+  if (shouldMergeLegacyCh1) {
+    let offset = 0;
+    if (parsedCursor) {
+      if (
+        parsedCursor.type !== "group_merged_list" ||
+        parsedCursor.mode !== modeFilter ||
+        typeof parsedCursor.offset !== "number" ||
+        parsedCursor.offset < 0
+      ) {
+        throw new InvalidCursorError();
+      }
+      offset = parsedCursor.offset;
+    }
+
+    const fetchWindow = Math.min(offset + limit + 1, 500);
+    const [s1, s2] = await Promise.all([
+      groupsCol
+        .where("mode", "==", "kurs_k0_ch1")
+        .orderBy("lastActivity", "desc")
+        .orderBy("__name__", "desc")
+        .limit(fetchWindow)
+        .get(),
+      groupsCol
+        .where("mode", "==", "kurs")
+        .orderBy("lastActivity", "desc")
+        .orderBy("__name__", "desc")
+        .limit(fetchWindow)
+        .get(),
+    ]);
+
+    const mergedMap = new Map<string, any>();
+    for (const d of [...s1.docs, ...s2.docs]) {
+      if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+    }
+    const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
+      const la = String(a.data().lastActivity || "");
+      const lb = String(b.data().lastActivity || "");
+      if (la !== lb) return lb < la ? -1 : 1;
+      return String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0;
+    });
+
+    const sliced = sortedDocs.slice(offset, offset + limit);
+    const hasMore = sortedDocs.length > offset + limit;
+    return {
+      groups: sliced.map(mapGroupDoc),
+      nextCursor: hasMore
+        ? encodeCursor({
+            type: "group_merged_list",
+            mode: modeFilter,
+            offset: offset + sliced.length,
+          })
+        : null,
+      hasMore,
+      total: k0Ch1Count,
+      modeCounts,
+    };
+  }
+
   const baseRef: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
   const totalSnap = await baseRef.count().get();
   const totalCount = totalSnap.data().count;
@@ -551,21 +665,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   const hasMore = snapshot.docs.length > limit;
   const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
 
-  const items: GroupRecord[] = docs.map((doc: any) => {
-    const data = doc.data();
-    return {
-      chatId: data.chatId ?? doc.id,
-      title: data.title || "Nomsiz guruh",
-      type: data.type || "group",
-      status: data.status || "active",
-      mode: isValidGroupMode(data.mode) ? data.mode : "asosiy",
-      memberCount: data.memberCount ?? null,
-      lastActivity: data.lastActivity || data.updatedAt || "",
-      updatedAt: data.updatedAt || "",
-      statusUpdatedAt: data.statusUpdatedAt,
-      createdAt: data.createdAt,
-    };
-  });
+  const items: GroupRecord[] = docs.map(mapGroupDoc);
 
   const lastDoc = docs[docs.length - 1];
   const nextCursor =

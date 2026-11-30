@@ -24,6 +24,7 @@ interface TrackSettingState {
 }
 
 type TrackSettingsMap = Record<KursTrackId, TrackSettingState>;
+type TrackDraftMap = Record<KursTrackId, { questionTimeSeconds: string; passThresholdPercent: string }>;
 
 interface BotSettings {
   adminContact: string;
@@ -43,6 +44,23 @@ const DEFAULT_TRACKS: TrackSettingsMap = {
   org_0: { enabled: true, questionTimeSeconds: 25, passThresholdPercent: 75 },
 };
 
+function toTrackDrafts(t: TrackSettingsMap): TrackDraftMap {
+  return {
+    k0_ch1: {
+      questionTimeSeconds: String(t.k0_ch1.questionTimeSeconds),
+      passThresholdPercent: String(t.k0_ch1.passThresholdPercent),
+    },
+    k0_ch2: {
+      questionTimeSeconds: String(t.k0_ch2.questionTimeSeconds),
+      passThresholdPercent: String(t.k0_ch2.passThresholdPercent),
+    },
+    org_0: {
+      questionTimeSeconds: String(t.org_0.questionTimeSeconds),
+      passThresholdPercent: String(t.org_0.passThresholdPercent),
+    },
+  };
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,6 +78,7 @@ export default function SettingsPage() {
   const [defaultGroupModeInput, setDefaultGroupModeInput] = useState<"asosiy" | "ochiq_emas">("asosiy");
   const [kursQuestionTimeInput, setKursQuestionTimeInput] = useState<number>(25);
   const [tracksInput, setTracksInput] = useState<TrackSettingsMap>(DEFAULT_TRACKS);
+  const [trackDrafts, setTrackDrafts] = useState<TrackDraftMap>(() => toTrackDrafts(DEFAULT_TRACKS));
   const [saving, setSaving] = useState(false);
 
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
@@ -86,10 +105,12 @@ export default function SettingsPage() {
         return;
       }
 
-      const settingsData = await settingsRes.json();
-      const logsData = await logsRes.json();
+      const [settingsData, logsData] = await Promise.all([
+        settingsRes.json().catch(() => null),
+        logsRes.json().catch(() => null),
+      ]);
 
-      if (settingsRes.ok && settingsData.ok && settingsData.settings) {
+      if (settingsRes.ok && settingsData?.ok && settingsData.settings) {
         const s: BotSettings = settingsData.settings;
         setSettings(s);
         setAdminContactInput(s.adminContact || "@diyorbek_jabborov");
@@ -101,7 +122,7 @@ export default function SettingsPage() {
           Number.isInteger(timeSec) && timeSec >= 20 && timeSec <= 25 ? timeSec : 25
         );
         if (s.tracks) {
-          setTracksInput({
+          const nextTracks: TrackSettingsMap = {
             k0_ch1: {
               enabled: s.tracks.k0_ch1?.enabled ?? true,
               questionTimeSeconds: s.tracks.k0_ch1?.questionTimeSeconds ?? 25,
@@ -117,10 +138,14 @@ export default function SettingsPage() {
               questionTimeSeconds: s.tracks.org_0?.questionTimeSeconds ?? 25,
               passThresholdPercent: s.tracks.org_0?.passThresholdPercent ?? 75,
             },
-          });
+          };
+          setTracksInput(nextTracks);
+          setTrackDrafts(toTrackDrafts(nextTracks));
         }
+      } else if (!settingsRes.ok) {
+        setError(settingsData?.message || "Sozlamalarni yuklashda xatolik yuz berdi.");
       }
-      if (logsRes.ok && logsData.ok) {
+      if (logsRes.ok && logsData?.ok) {
         setAuditLogs(logsData.logs || []);
       }
     } catch {
@@ -144,6 +169,20 @@ export default function SettingsPage() {
     }));
   };
 
+  const updateTrackDraft = (
+    trackId: KursTrackId,
+    field: "questionTimeSeconds" | "passThresholdPercent",
+    raw: string
+  ) => {
+    setTrackDrafts((prev) => ({
+      ...prev,
+      [trackId]: {
+        ...prev[trackId],
+        [field]: raw,
+      },
+    }));
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedContact = adminContactInput.trim();
@@ -152,18 +191,32 @@ export default function SettingsPage() {
       return;
     }
 
+    const validatedTracks: TrackSettingsMap = {
+      k0_ch1: { ...tracksInput.k0_ch1 },
+      k0_ch2: { ...tracksInput.k0_ch2 },
+      org_0: { ...tracksInput.org_0 },
+    };
+
     for (const meta of KURS_TRACKS_UI) {
-      const t = tracksInput[meta.id];
-      if (!Number.isInteger(t.questionTimeSeconds) || t.questionTimeSeconds < 15 || t.questionTimeSeconds > 60) {
+      const draft = trackDrafts[meta.id];
+      const qt = Number(draft.questionTimeSeconds.trim());
+      if (draft.questionTimeSeconds.trim() === "" || !Number.isInteger(qt) || qt < 15 || qt > 60) {
         setError(`${meta.shortTitle}: savol vaqti 15 dan 60 soniyagacha butun son bo'lishi kerak.`);
         return;
       }
-      if (!Number.isInteger(t.passThresholdPercent) || t.passThresholdPercent < 50 || t.passThresholdPercent > 100) {
+      const pt = Number(draft.passThresholdPercent.trim());
+      if (draft.passThresholdPercent.trim() === "" || !Number.isInteger(pt) || pt < 50 || pt > 100) {
         setError(`${meta.shortTitle}: o'tish chegarasi 50% dan 100% gacha butun son bo'lishi kerak.`);
         return;
       }
+      validatedTracks[meta.id] = {
+        enabled: tracksInput[meta.id].enabled,
+        questionTimeSeconds: qt,
+        passThresholdPercent: pt,
+      };
     }
 
+    setTracksInput(validatedTracks);
     setSaving(true);
     setError(null);
     setSuccessMsg(null);
@@ -176,7 +229,7 @@ export default function SettingsPage() {
           adminContact: trimmedContact,
           defaultGroupMode: defaultGroupModeInput,
           kursQuestionTimeSeconds: Number(kursQuestionTimeInput),
-          tracks: tracksInput,
+          tracks: validatedTracks,
         }),
       });
 
@@ -185,8 +238,9 @@ export default function SettingsPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        const nextTracks: TrackSettingsMap = data.settings?.tracks ?? validatedTracks;
         setSettings((prev) =>
           prev
             ? {
@@ -195,14 +249,15 @@ export default function SettingsPage() {
                 defaultGroupMode: data.settings?.defaultGroupMode ?? defaultGroupModeInput,
                 kursQuestionTimeSeconds:
                   data.settings?.kursQuestionTimeSeconds ?? Number(kursQuestionTimeInput),
-                tracks: data.settings?.tracks ?? tracksInput,
+                tracks: nextTracks,
               }
             : prev
         );
+        setTrackDrafts(toTrackDrafts(nextTracks));
         setSuccessMsg("Barcha global va kurs bo'limi sozlamalari muvaffaqiyatli saqlandi.");
         void fetchSettingsAndLogs();
       } else {
-        setError(data.message || "Sozlamalarni saqlashda xatolik yuz berdi.");
+        setError(data?.message || "Sozlamalarni saqlashda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
@@ -382,9 +437,9 @@ export default function SettingsPage() {
                           min={15}
                           max={60}
                           className="form-input"
-                          value={t.questionTimeSeconds}
+                          value={trackDrafts[meta.id].questionTimeSeconds}
                           onChange={(e) =>
-                            updateTrackField(meta.id, "questionTimeSeconds", Number(e.target.value))
+                            updateTrackDraft(meta.id, "questionTimeSeconds", e.target.value)
                           }
                         />
                       </div>
@@ -399,9 +454,9 @@ export default function SettingsPage() {
                           min={50}
                           max={100}
                           className="form-input"
-                          value={t.passThresholdPercent}
+                          value={trackDrafts[meta.id].passThresholdPercent}
                           onChange={(e) =>
-                            updateTrackField(meta.id, "passThresholdPercent", Number(e.target.value))
+                            updateTrackDraft(meta.id, "passThresholdPercent", e.target.value)
                           }
                         />
                       </div>

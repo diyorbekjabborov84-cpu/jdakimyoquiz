@@ -30,12 +30,13 @@ function formatTelegramPreviewHtml(text: string): string {
   const escaped = text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
   return escaped
     .replace(/&lt;(\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre))&gt;/gi, "<$1>")
-    .replace(/&lt;a\s+href=&quot;(.*?)&quot;&gt;/gi, '<a href="$1" target="_blank" rel="noreferrer" style="color: #64b5f6; text-decoration: underline;">')
-    .replace(/&lt;a\s+href=&#39;(.*?)&#39;&gt;/gi, '<a href="$1" target="_blank" rel="noreferrer" style="color: #64b5f6; text-decoration: underline;">')
+    .replace(/&lt;a\s+href=(?:&quot;|&#39;)(https?:\/\/[^"'\s<>]+|tg:\/\/[^"'\s<>]+)(?:&quot;|&#39;)&gt;/gi, '<a href="$1" target="_blank" rel="noreferrer" style="color: #64b5f6; text-decoration: underline;">')
     .replace(/&lt;\/a&gt;/gi, "</a>")
     .replace(/\n/g, "<br/>");
 }
@@ -120,7 +121,7 @@ export default function BroadcastPage() {
       selectedChatIds = selectedChatIdsInput
         .split(",")
         .map((s) => Number(s.trim()))
-        .filter((n) => !isNaN(n) && n !== 0);
+        .filter((n) => Number.isInteger(n) && n !== 0);
 
       if (!selectedChatIds.length) {
         setError("Kamida bitta yaroqli guruh IDsi kiritilishi shart.");
@@ -143,15 +144,20 @@ export default function BroadcastPage() {
         }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setSendResult(data.result);
         setMessageText("");
         setImageUrl("");
         setButtons([]);
-        fetchHistory();
+        void fetchHistory();
       } else {
-        setError(data.message || "Xabar tarqatishda xatolik yuz berdi.");
+        setError(data?.message || "Xabar tarqatishda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");

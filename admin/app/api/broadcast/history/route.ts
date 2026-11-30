@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_SESSION_COOKIE, getRenderApiUrl } from "@/lib/auth";
+import { ADMIN_SESSION_COOKIE, getRenderApiUrl } from "../../../../lib/auth";
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get(ADMIN_SESSION_COOKIE)?.value;
