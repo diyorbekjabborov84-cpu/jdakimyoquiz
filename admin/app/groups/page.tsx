@@ -205,8 +205,8 @@ export default function GroupsPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setGroups((prev) =>
           prev
             .map((item) =>
@@ -219,6 +219,14 @@ export default function GroupsPage() {
               return m === modeFilter;
             })
         );
+        const matchesFilter =
+          !modeFilter ||
+          (modeFilter === "kurs_k0_ch1"
+            ? nextMode === "kurs_k0_ch1" || nextMode === "kurs"
+            : nextMode === modeFilter);
+        if (!matchesFilter) {
+          setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
+        }
         setModeCounts((prev) => {
           if (!prev) return prev;
           const prevTrack = resolveModeToTrack(currentRawMode);

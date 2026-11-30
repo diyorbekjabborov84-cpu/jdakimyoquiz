@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
@@ -74,6 +74,16 @@ export default function ResultsPage() {
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      fetchSeqRef.current++;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   const fetchResults = async (overrides?: {
     scope?: "all" | ResultScope;
     trackId?: "all" | ResultTrackId;
@@ -81,6 +91,16 @@ export default function ResultsPage() {
     chatId?: string;
     userId?: string;
   }) => {
+    const seq = ++fetchSeqRef.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 15000);
+
     setLoading(true);
     setError(null);
     try {
@@ -98,15 +118,18 @@ export default function ResultsPage() {
       if (u && u.trim()) params.set("userId", u.trim());
 
       const res = await fetch(`/api/results?${params.toString()}`, {
-        signal: AbortSignal.timeout(15000),
+        signal: controller.signal,
       });
       if (res.status === 401) {
-        router.push("/login");
+        if (seq === fetchSeqRef.current) {
+          router.push("/login");
+        }
         return;
       }
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (seq !== fetchSeqRef.current) return;
 
-      if (res.ok && data.ok) {
+      if (res.ok && data?.ok) {
         setSessions(data.sessions || []);
         if (data.scopeCounts) {
           setScopeCounts(data.scopeCounts);
@@ -115,12 +138,21 @@ export default function ResultsPage() {
           setQuizzes(data.quizzes);
         }
       } else {
-        setError(data.message || "Natijalarni yuklashda xatolik yuz berdi.");
+        setError(data?.message || "Natijalarni yuklashda xatolik yuz berdi.");
       }
-    } catch {
-      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } catch (err: any) {
+      if (seq !== fetchSeqRef.current) return;
+      if (err?.name === "AbortError" && !timedOut) return;
+      setError(
+        timedOut
+          ? "So'rov vaqti tugadi. Qaytadan urinib ko'ring."
+          : "Server bilan bog'lanishda xatolik yuz berdi."
+      );
     } finally {
-      setLoading(false);
+      clearTimeout(timeoutId);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 

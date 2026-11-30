@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
 import { createAdminRouter } from "../src/server/adminRoutes.js";
+import { createApp } from "../src/server/app.js";
 import { createAdminSessionToken } from "../src/server/adminAuth.js";
 import { ADMIN_GOOGLE_EMAIL } from "../src/server/googleAuth.js";
+import { getGroupsList } from "../src/tracking/tracker.js";
 import { EnvConfig } from "../src/config/env.js";
 import {
   setCustomFirestoreDb,
@@ -456,6 +458,157 @@ async function runTests() {
     assert.equal(auditLogsRes.status, 200);
     const auditLogsJson = await auditLogsRes.json();
     assert.equal(auditLogsJson.ok, true);
+
+    // 8. Regressiya: createApp >100KB JSON bank yuklashi (5MB limit) va 413/400 JSON xato javobi
+    const fullApp = createApp({} as any, config);
+    const fullServer = http.createServer(fullApp);
+    await new Promise<void>((resolve) => fullServer.listen(0, "127.0.0.1", resolve));
+    const fullPort = (fullServer.address() as any).port;
+    try {
+      const largePad = "Kimyoviy bog'lanish va kristall panjara energetikasi tahlili ".repeat(15);
+      const largeQuestions = Array.from({ length: 180 }, (_, idx) => ({
+        id: `K02_D09_Q${idx + 1}`,
+        savol: `${idx + 1}-savol: ${largePad}`,
+        variantlar: { A: "1-javob varianti", B: "2-javob varianti", C: "3-javob varianti", D: "4-javob varianti" },
+        javob: "A",
+      }));
+      const largeBody = JSON.stringify({
+        trackId: "k0_ch2",
+        tur: "dars",
+        dars: 9,
+        mavzu: "Katta bank (>200KB)",
+        savollar: largeQuestions,
+      });
+      assert.ok(Buffer.byteLength(largeBody) > 150 * 1024, "Sinov yuklamasi 100KB dan katta bo'lishi shart");
+
+      const largeRes = await fetch(`http://127.0.0.1:${fullPort}/api/admin/kurs/yuklash`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: largeBody,
+      });
+      assert.equal(largeRes.status, 200, "createApp >100KB JSON kurs bankini qabul qilishi shart!");
+      const largeJson = await largeRes.json();
+      assert.equal(largeJson.ok, true);
+
+      const oversizeBody = JSON.stringify({ pad: "x".repeat(5 * 1024 * 1024 + 50_000) });
+      const oversizeRes = await fetch(`http://127.0.0.1:${fullPort}/api/admin/kurs/yuklash`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: oversizeBody,
+      });
+      assert.equal(oversizeRes.status, 413);
+      const oversizeJson = await oversizeRes.json();
+      assert.equal(oversizeJson.ok, false);
+      assert.equal(oversizeJson.error, "PAYLOAD_TOO_LARGE");
+
+      const malformedRes = await fetch(`http://127.0.0.1:${fullPort}/api/admin/kurs/yuklash`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: "{bad_json",
+      });
+      assert.equal(malformedRes.status, 400);
+      const malformedJson = await malformedRes.json();
+      assert.equal(malformedJson.ok, false);
+      assert.equal(malformedJson.error, "INVALID_JSON");
+    } finally {
+      await new Promise<void>((resolve) => fullServer.close(() => resolve()));
+    }
+
+    // 9. Regressiya: Firestore kompozit indeksi bo'lmaganda (code: 9) getGroupsList fallback sahifalash & qidiruv
+    const wrapMissingIndex = (q: any, hasModeFilter = false, hasTitleRange = false, hasLastActivitySort = false): any => ({
+      where(field: string, op: string, val: any) {
+        return wrapMissingIndex(
+          q.where(field, op, val),
+          hasModeFilter || field === "mode",
+          hasTitleRange || field === "titleLower",
+          hasLastActivitySort
+        );
+      },
+      orderBy(field = "__name__", dir = "asc") {
+        return wrapMissingIndex(
+          q.orderBy(field, dir),
+          hasModeFilter,
+          hasTitleRange,
+          hasLastActivitySort || field === "lastActivity"
+        );
+      },
+      startAfter(...vals: any[]) {
+        return wrapMissingIndex(q.startAfter(...vals), hasModeFilter, hasTitleRange, hasLastActivitySort);
+      },
+      limit(n: number) {
+        const inner = q.limit(n);
+        return {
+          async get() {
+            if ((hasModeFilter && hasLastActivitySort) || (hasModeFilter && hasTitleRange)) {
+              const err: any = new Error("9 FAILED_PRECONDITION: The query requires an index.");
+              err.code = 9;
+              throw err;
+            }
+            return inner.get();
+          },
+        };
+      },
+      count() {
+        return q.count();
+      },
+      async get() {
+        if ((hasModeFilter && hasLastActivitySort) || (hasModeFilter && hasTitleRange)) {
+          const err: any = new Error("9 FAILED_PRECONDITION: The query requires an index.");
+          err.code = 9;
+          throw err;
+        }
+        return q.get();
+      },
+    });
+
+    const missingIndexDb = {
+      ...db,
+      collection(name: string) {
+        const realCol = db.collection(name);
+        if (name !== FIRESTORE_COLLECTIONS.GROUPS) return realCol;
+        return {
+          ...realCol,
+          ...wrapMissingIndex(realCol),
+          doc: realCol.doc.bind(realCol),
+          add: realCol.add.bind(realCol),
+        };
+      },
+    };
+
+    setCustomFirestoreDb(missingIndexDb as any);
+    try {
+      const fbPage1 = await getGroupsList({ mode: "kurs_k0_ch1", limit: 1 });
+      assert.equal(fbPage1.groups.length, 1);
+      assert.equal(fbPage1.groups[0].chatId, -1008002);
+      assert.equal(fbPage1.hasMore, true);
+      assert.equal(fbPage1.total, 2);
+      assert.ok(fbPage1.nextCursor);
+
+      const fbPage2 = await getGroupsList({
+        mode: "kurs_k0_ch1",
+        limit: 1,
+        cursor: fbPage1.nextCursor!,
+      });
+      assert.equal(fbPage2.groups.length, 1);
+      assert.equal(fbPage2.groups[0].chatId, -1008001);
+      assert.equal(fbPage2.hasMore, false);
+      assert.equal(fbPage2.nextCursor, null);
+
+      const fbSearch = await getGroupsList({ mode: "kurs_k0_ch1", query: "alpha", limit: 10 });
+      assert.equal(fbSearch.groups.length, 1);
+      assert.equal(fbSearch.groups[0].chatId, -1008001);
+    } finally {
+      setCustomFirestoreDb(db as any);
+    }
 
     console.log("🎉 BARCHA 5-BOSQICH BFF VA AUDIT REGRESSIYA TESTLARI MUVAFFAQIYATLI O'TDI!");
   } finally {

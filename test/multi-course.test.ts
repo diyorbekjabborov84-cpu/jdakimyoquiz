@@ -585,6 +585,27 @@ async function runMultiCourseTests() {
   assert.equal(quizManager.getSession(gCh2)?.quiz.questions[0].timeLimitSeconds, 35);
   await quizManager.stopQuiz(gCh2, api);
 
+  // k0_ch1 vaqtincha yopiq bo'lsa, dualUser (k0_ch1 + k0_ch2) eski m:k:list tugmasidan k0_ch2 ga yo'naltirilishi kerak
+  const disableCh1Res = await reqApi("PATCH", "/api/admin/settings", {
+    tracks: { k0_ch1: { enabled: false } },
+  });
+  assert.equal(disableCh1Res.status, 200);
+  const ctxFallbackList = makeCtx({
+    chatId: dualUserId,
+    chatType: "private",
+    userId: dualUserId,
+    callbackData: "m:k:list",
+    api,
+  });
+  await handleMenuCallback(ctxFallbackList as any);
+  assert.equal(ctxFallbackList.alerts.length, 0, "Boshqa ochiq kurs bo'lsa bloklovchi alert chiqmasligi kerak");
+  assert.equal(ctxFallbackList.edits.length, 1);
+  const fallbackMarkup = JSON.stringify(ctxFallbackList.edits[0].other?.reply_markup || {});
+  assert.ok(fallbackMarkup.includes("K02_D17"), "Yo'naltirilgan menyuda ochiq k0_ch2 darsi chiqishi shart");
+  await reqApi("PATCH", "/api/admin/settings", {
+    tracks: { k0_ch1: { enabled: true } },
+  });
+
   // GET /api/admin/kurs/tracks & darslar filter
   const tracksRes = await reqApi("GET", "/api/admin/kurs/tracks");
   assert.equal(tracksRes.status, 200);

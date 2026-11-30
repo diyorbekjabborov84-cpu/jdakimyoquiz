@@ -1,4 +1,4 @@
-import express, { Express, Request, Response } from "express";
+import express, { Express, NextFunction, Request, Response } from "express";
 import { Bot, webhookCallback } from "grammy";
 import { EnvConfig } from "../config/env.js";
 import { checkFirestoreHealth } from "../firebase/firestore.js";
@@ -15,7 +15,7 @@ export function createApp(
   // Render reverse proxy ortida haqiqiy mijoz IP manzilini aniqlash uchun (1 ta ishonchli proxy)
   app.set("trust proxy", 1);
 
-  app.use(express.json());
+  app.use(express.json({ limit: "5mb" }));
 
   // Render yoki tashqi monitoring tizimlari uchun Health Check endpointi
   app.get("/health", async (_req: Request, res: Response) => {
@@ -85,6 +85,28 @@ export function createApp(
       })
     );
   }
+
+  // JSON tana hajmi yoki sintaksisi xatoliklarini HTML emas, strukturali JSON ko'rinishida qaytarish
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    const errAny = err as { type?: string; status?: number } | null | undefined;
+    if (errAny?.type === "entity.too.large" || errAny?.status === 413) {
+      res.status(413).json({
+        ok: false,
+        error: "PAYLOAD_TOO_LARGE",
+        message: "Yuklanayotgan JSON ma'lumot hajmi 5 MB dan oshmasligi kerak.",
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && (errAny?.type === "entity.parse.failed" || errAny?.status === 400)) {
+      res.status(400).json({
+        ok: false,
+        error: "INVALID_JSON",
+        message: "Yuborilgan JSON formati noto'g'ri.",
+      });
+      return;
+    }
+    next(err);
+  });
 
   return app;
 }

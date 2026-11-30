@@ -392,6 +392,16 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       }
 
       if (!getTrackEffectiveSettings(settings, shell.trackId).enabled) {
+        const enabledTracks = shell.allowedTracks.filter(
+          (id) => getTrackEffectiveSettings(settings, id).enabled
+        );
+        if (enabledTracks.length > 0) {
+          const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, {
+            showStatsButton,
+          });
+          await editOrReplyMenu(ctx, payload);
+          return;
+        }
         await ctx.answerCallbackQuery({
           text: `⏸ «${getKursTrackMeta(shell.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
           show_alert: true,

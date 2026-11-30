@@ -359,6 +359,116 @@ export async function migrateGroupModes(
   return result;
 }
 
+function isMissingFirestoreIndexError(err: any): boolean {
+  if (!err) return false;
+  const code = err.code;
+  if (code === 9 || code === "failed-precondition" || code === "FAILED_PRECONDITION") {
+    return true;
+  }
+  const msg = String(err.message || err.details || "");
+  return /requires an index/i.test(msg);
+}
+
+/**
+ * Firestore kompozit indeksi hali yaratilmagan holatda (`FAILED_PRECONDITION`)
+ * `__name__` bo'yicha xavfsiz skan qilib, xotirada filtrlaydi va sahifalaydi.
+ */
+async function scanGroupsFallback(params: {
+  groupsCol: any;
+  limit: number;
+  offset: number;
+  modeFilter?: GroupShellMode;
+  qLower?: string;
+  modeCounts: GroupModeCounts;
+  cursorType: "group_fallback_list" | "group_fallback_search";
+  mapGroupDoc: (doc: any) => GroupRecord;
+}): Promise<GroupsResult> {
+  const { groupsCol, limit, offset, modeFilter, qLower, modeCounts, cursorType, mapGroupDoc } = params;
+  const chunkSize = 500;
+  const maxDocs = 5000;
+  const docMap = new Map<string, any>();
+  let afterId: string | undefined;
+
+  while (docMap.size < maxDocs) {
+    let qRef: any = typeof groupsCol.orderBy === "function" ? groupsCol.orderBy("__name__") : groupsCol;
+    const supportsStartAfter = typeof qRef.startAfter === "function";
+    if (afterId && supportsStartAfter) {
+      qRef = qRef.startAfter(afterId);
+    }
+    if (typeof qRef.limit === "function") {
+      qRef = qRef.limit(chunkSize);
+    }
+    const snap = await qRef.get();
+    const batchDocs: any[] = snap?.docs || [];
+    if (batchDocs.length === 0) break;
+
+    for (const d of batchDocs) {
+      docMap.set(String(d.id), d);
+    }
+
+    if (
+      typeof groupsCol.orderBy !== "function" ||
+      !supportsStartAfter ||
+      batchDocs.length < chunkSize
+    ) {
+      break;
+    }
+    afterId = String(batchDocs[batchDocs.length - 1].id);
+  }
+
+  const matched: any[] = [];
+  for (const d of docMap.values()) {
+    const data = d.data() || {};
+    const docMode: GroupShellMode = isValidGroupMode(data.mode) ? data.mode : "asosiy";
+    const modeMatches =
+      !modeFilter ||
+      docMode === modeFilter ||
+      (modeFilter === "kurs_k0_ch1" && docMode === "kurs");
+    if (!modeMatches) continue;
+
+    if (qLower) {
+      const titleLower = String(data.titleLower ?? data.title ?? "").toLowerCase();
+      if (!titleLower.startsWith(qLower)) continue;
+    }
+    matched.push(d);
+  }
+
+  if (qLower) {
+    matched.sort((a, b) => {
+      const ta = String(a.data()?.titleLower ?? a.data()?.title ?? "").toLowerCase();
+      const tb = String(b.data()?.titleLower ?? b.data()?.title ?? "").toLowerCase();
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+    });
+  } else {
+    matched.sort((a, b) => {
+      const da = a.data() || {};
+      const dbData = b.data() || {};
+      const la = String(da.lastActivity || da.updatedAt || "");
+      const lb = String(dbData.lastActivity || dbData.updatedAt || "");
+      if (la !== lb) return lb < la ? -1 : 1;
+      return String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0;
+    });
+  }
+
+  const sliced = matched.slice(offset, offset + limit);
+  const hasMore = matched.length > offset + limit;
+  return {
+    groups: sliced.map(mapGroupDoc),
+    nextCursor: hasMore
+      ? encodeCursor({
+          type: cursorType,
+          ...(qLower ? { q: qLower } : {}),
+          ...(modeFilter ? { mode: modeFilter } : {}),
+          offset: offset + sliced.length,
+        })
+      : null,
+    hasMore,
+    total: matched.length,
+    modeCounts,
+  };
+}
+
 /**
  * Guruhlarning ro'yxatini olish (server qidiruvi, Firestore mode filtri, barqaror cursor va limit+1 sahifalash)
  */
@@ -467,6 +577,27 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   if (q) {
     const qLower = q.toLowerCase();
 
+    if (parsedCursor?.type === "group_fallback_search") {
+      if (
+        parsedCursor.q !== qLower ||
+        (parsedCursor.mode || undefined) !== modeFilter ||
+        typeof parsedCursor.offset !== "number" ||
+        parsedCursor.offset < 0
+      ) {
+        throw new InvalidCursorError();
+      }
+      return scanGroupsFallback({
+        groupsCol,
+        limit,
+        offset: parsedCursor.offset,
+        modeFilter,
+        qLower,
+        modeCounts,
+        cursorType: "group_fallback_search",
+        mapGroupDoc,
+      });
+    }
+
     if (shouldMergeLegacyCh1) {
       let offset = 0;
       if (parsedCursor) {
@@ -482,63 +613,64 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
         offset = parsedCursor.offset;
       }
 
-      const fetchWindow = Math.min(offset + limit + 1, 500);
-      const buildSearchQ = (targetMode: "kurs_k0_ch1" | "kurs") =>
-        groupsCol
-          .where("mode", "==", targetMode)
-          .where("titleLower", ">=", qLower)
-          .where("titleLower", "<=", qLower + "\uf8ff");
+      try {
+        const fetchWindow = Math.min(offset + limit + 1, 500);
+        const buildSearchQ = (targetMode: "kurs_k0_ch1" | "kurs") =>
+          groupsCol
+            .where("mode", "==", targetMode)
+            .where("titleLower", ">=", qLower)
+            .where("titleLower", "<=", qLower + "\uf8ff");
 
-      const q1 = buildSearchQ("kurs_k0_ch1");
-      const q2 = buildSearchQ("kurs");
-      const [c1, c2, s1, s2] = await Promise.all([
-        q1.count().get(),
-        q2.count().get(),
-        q1.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
-        q2.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
-      ]);
+        const q1 = buildSearchQ("kurs_k0_ch1");
+        const q2 = buildSearchQ("kurs");
+        const [c1, c2, s1, s2] = await Promise.all([
+          q1.count().get(),
+          q2.count().get(),
+          q1.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
+          q2.orderBy("titleLower", "asc").orderBy("__name__", "asc").limit(fetchWindow).get(),
+        ]);
 
-      const mergedMap = new Map<string, any>();
-      for (const d of [...s1.docs, ...s2.docs]) {
-        if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+        const mergedMap = new Map<string, any>();
+        for (const d of [...s1.docs, ...s2.docs]) {
+          if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+        }
+        const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
+          const ta = String(a.data().titleLower || "");
+          const tb = String(b.data().titleLower || "");
+          if (ta !== tb) return ta < tb ? -1 : 1;
+          return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+        });
+
+        const sliced = sortedDocs.slice(offset, offset + limit);
+        const hasMore = sortedDocs.length > offset + limit;
+        return {
+          groups: sliced.map(mapGroupDoc),
+          nextCursor: hasMore
+            ? encodeCursor({
+                type: "group_merged_search",
+                q: qLower,
+                mode: modeFilter,
+                offset: offset + sliced.length,
+              })
+            : null,
+          hasMore,
+          total: c1.data().count + c2.data().count,
+          modeCounts,
+        };
+      } catch (err) {
+        if (!isMissingFirestoreIndexError(err)) throw err;
+        return scanGroupsFallback({
+          groupsCol,
+          limit,
+          offset,
+          modeFilter,
+          qLower,
+          modeCounts,
+          cursorType: "group_fallback_search",
+          mapGroupDoc,
+        });
       }
-      const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
-        const ta = String(a.data().titleLower || "");
-        const tb = String(b.data().titleLower || "");
-        if (ta !== tb) return ta < tb ? -1 : 1;
-        return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
-      });
-
-      const sliced = sortedDocs.slice(offset, offset + limit);
-      const hasMore = sortedDocs.length > offset + limit;
-      return {
-        groups: sliced.map(mapGroupDoc),
-        nextCursor: hasMore
-          ? encodeCursor({
-              type: "group_merged_search",
-              q: qLower,
-              mode: modeFilter,
-              offset: offset + sliced.length,
-            })
-          : null,
-        hasMore,
-        total: c1.data().count + c2.data().count,
-        modeCounts,
-      };
     }
-
-    let queryBase: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
-    queryBase = queryBase
-      .where("titleLower", ">=", qLower)
-      .where("titleLower", "<=", qLower + "\uf8ff");
-
-    // Aniq qidiruv natijalarining umumiy soni
-    const countSnap = await queryBase.count().get();
-    const totalMatching = countSnap.data().count;
-
-    let queryRef = queryBase
-      .orderBy("titleLower", "asc")
-      .orderBy("__name__", "asc");
 
     if (parsedCursor) {
       if (
@@ -550,38 +682,87 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
       ) {
         throw new InvalidCursorError();
       }
-      queryRef = queryRef.startAfter(parsedCursor.titleLower, parsedCursor.id);
     }
 
-    // Sahifa mavjudligini limit + 1 yozuv orqali aniqlash
-    const snapshot = await queryRef.limit(limit + 1).get();
-    const hasMore = snapshot.docs.length > limit;
-    const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+    try {
+      let queryBase: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
+      queryBase = queryBase
+        .where("titleLower", ">=", qLower)
+        .where("titleLower", "<=", qLower + "\uf8ff");
 
-    const items: GroupRecord[] = docs.map(mapGroupDoc);
+      // Aniq qidiruv natijalarining umumiy soni
+      const countSnap = await queryBase.count().get();
+      const totalMatching = countSnap.data().count;
 
-    const lastDoc = docs[docs.length - 1];
-    const nextCursor =
-      hasMore && lastDoc
-        ? encodeCursor({
-            type: "group_search",
-            q: qLower,
-            ...(modeFilter ? { mode: modeFilter } : {}),
-            titleLower: lastDoc.data().titleLower,
-            id: lastDoc.id,
-          })
-        : null;
+      let queryRef = queryBase
+        .orderBy("titleLower", "asc")
+        .orderBy("__name__", "asc");
 
-    return {
-      groups: items,
-      nextCursor,
-      hasMore,
-      total: totalMatching,
-      modeCounts,
-    };
+      if (parsedCursor) {
+        queryRef = queryRef.startAfter(parsedCursor.titleLower, parsedCursor.id);
+      }
+
+      // Sahifa mavjudligini limit + 1 yozuv orqali aniqlash
+      const snapshot = await queryRef.limit(limit + 1).get();
+      const hasMore = snapshot.docs.length > limit;
+      const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+
+      const items: GroupRecord[] = docs.map(mapGroupDoc);
+
+      const lastDoc = docs[docs.length - 1];
+      const nextCursor =
+        hasMore && lastDoc
+          ? encodeCursor({
+              type: "group_search",
+              q: qLower,
+              ...(modeFilter ? { mode: modeFilter } : {}),
+              titleLower: lastDoc.data().titleLower,
+              id: lastDoc.id,
+            })
+          : null;
+
+      return {
+        groups: items,
+        nextCursor,
+        hasMore,
+        total: totalMatching,
+        modeCounts,
+      };
+    } catch (err) {
+      if (!isMissingFirestoreIndexError(err)) throw err;
+      return scanGroupsFallback({
+        groupsCol,
+        limit,
+        offset: 0,
+        modeFilter,
+        qLower,
+        modeCounts,
+        cursorType: "group_fallback_search",
+        mapGroupDoc,
+      });
+    }
   }
 
   // 3. Standart tartiblangan ro'yxat (Firestore mode filtri + lastActivity desc + __name__ desc)
+  if (parsedCursor?.type === "group_fallback_list") {
+    if (
+      (parsedCursor.mode || undefined) !== modeFilter ||
+      typeof parsedCursor.offset !== "number" ||
+      parsedCursor.offset < 0
+    ) {
+      throw new InvalidCursorError();
+    }
+    return scanGroupsFallback({
+      groupsCol,
+      limit,
+      offset: parsedCursor.offset,
+      modeFilter,
+      modeCounts,
+      cursorType: "group_fallback_list",
+      mapGroupDoc,
+    });
+  }
+
   if (shouldMergeLegacyCh1) {
     let offset = 0;
     if (parsedCursor) {
@@ -596,57 +777,62 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
       offset = parsedCursor.offset;
     }
 
-    const fetchWindow = Math.min(offset + limit + 1, 500);
-    const [s1, s2] = await Promise.all([
-      groupsCol
-        .where("mode", "==", "kurs_k0_ch1")
-        .orderBy("lastActivity", "desc")
-        .orderBy("__name__", "desc")
-        .limit(fetchWindow)
-        .get(),
-      groupsCol
-        .where("mode", "==", "kurs")
-        .orderBy("lastActivity", "desc")
-        .orderBy("__name__", "desc")
-        .limit(fetchWindow)
-        .get(),
-    ]);
+    try {
+      const fetchWindow = Math.min(offset + limit + 1, 500);
+      const [s1, s2] = await Promise.all([
+        groupsCol
+          .where("mode", "==", "kurs_k0_ch1")
+          .orderBy("lastActivity", "desc")
+          .orderBy("__name__", "desc")
+          .limit(fetchWindow)
+          .get(),
+        groupsCol
+          .where("mode", "==", "kurs")
+          .orderBy("lastActivity", "desc")
+          .orderBy("__name__", "desc")
+          .limit(fetchWindow)
+          .get(),
+      ]);
 
-    const mergedMap = new Map<string, any>();
-    for (const d of [...s1.docs, ...s2.docs]) {
-      if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+      const mergedMap = new Map<string, any>();
+      for (const d of [...s1.docs, ...s2.docs]) {
+        if (!mergedMap.has(String(d.id))) mergedMap.set(String(d.id), d);
+      }
+      const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
+        const la = String(a.data().lastActivity || "");
+        const lb = String(b.data().lastActivity || "");
+        if (la !== lb) return lb < la ? -1 : 1;
+        return String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0;
+      });
+
+      const sliced = sortedDocs.slice(offset, offset + limit);
+      const hasMore = sortedDocs.length > offset + limit;
+      return {
+        groups: sliced.map(mapGroupDoc),
+        nextCursor: hasMore
+          ? encodeCursor({
+              type: "group_merged_list",
+              mode: modeFilter,
+              offset: offset + sliced.length,
+            })
+          : null,
+        hasMore,
+        total: k0Ch1Count,
+        modeCounts,
+      };
+    } catch (err) {
+      if (!isMissingFirestoreIndexError(err)) throw err;
+      return scanGroupsFallback({
+        groupsCol,
+        limit,
+        offset,
+        modeFilter,
+        modeCounts,
+        cursorType: "group_fallback_list",
+        mapGroupDoc,
+      });
     }
-    const sortedDocs = Array.from(mergedMap.values()).sort((a, b) => {
-      const la = String(a.data().lastActivity || "");
-      const lb = String(b.data().lastActivity || "");
-      if (la !== lb) return lb < la ? -1 : 1;
-      return String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0;
-    });
-
-    const sliced = sortedDocs.slice(offset, offset + limit);
-    const hasMore = sortedDocs.length > offset + limit;
-    return {
-      groups: sliced.map(mapGroupDoc),
-      nextCursor: hasMore
-        ? encodeCursor({
-            type: "group_merged_list",
-            mode: modeFilter,
-            offset: offset + sliced.length,
-          })
-        : null,
-      hasMore,
-      total: k0Ch1Count,
-      modeCounts,
-    };
   }
-
-  const baseRef: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
-  const totalSnap = await baseRef.count().get();
-  const totalCount = totalSnap.data().count;
-
-  let queryRef = baseRef
-    .orderBy("lastActivity", "desc")
-    .orderBy("__name__", "desc");
 
   if (parsedCursor) {
     if (
@@ -657,34 +843,58 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
     ) {
       throw new InvalidCursorError();
     }
-    queryRef = queryRef.startAfter(parsedCursor.lastActivity, parsedCursor.id);
   }
 
-  // limit + 1 orqali aniq hasMore aniqlash
-  const snapshot = await queryRef.limit(limit + 1).get();
-  const hasMore = snapshot.docs.length > limit;
-  const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+  try {
+    const baseRef: any = modeFilter ? groupsCol.where("mode", "==", modeFilter) : groupsCol;
+    const totalSnap = await baseRef.count().get();
+    const totalCount = totalSnap.data().count;
 
-  const items: GroupRecord[] = docs.map(mapGroupDoc);
+    let queryRef = baseRef
+      .orderBy("lastActivity", "desc")
+      .orderBy("__name__", "desc");
 
-  const lastDoc = docs[docs.length - 1];
-  const nextCursor =
-    hasMore && lastDoc
-      ? encodeCursor({
-          type: "group_list",
-          ...(modeFilter ? { mode: modeFilter } : {}),
-          lastActivity: lastDoc.data().lastActivity,
-          id: lastDoc.id,
-        })
-      : null;
+    if (parsedCursor) {
+      queryRef = queryRef.startAfter(parsedCursor.lastActivity, parsedCursor.id);
+    }
 
-  return {
-    groups: items,
-    nextCursor,
-    hasMore,
-    total: totalCount,
-    modeCounts,
-  };
+    // limit + 1 orqali aniq hasMore aniqlash
+    const snapshot = await queryRef.limit(limit + 1).get();
+    const hasMore = snapshot.docs.length > limit;
+    const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+
+    const items: GroupRecord[] = docs.map(mapGroupDoc);
+
+    const lastDoc = docs[docs.length - 1];
+    const nextCursor =
+      hasMore && lastDoc
+        ? encodeCursor({
+            type: "group_list",
+            ...(modeFilter ? { mode: modeFilter } : {}),
+            lastActivity: lastDoc.data().lastActivity,
+            id: lastDoc.id,
+          })
+        : null;
+
+    return {
+      groups: items,
+      nextCursor,
+      hasMore,
+      total: totalCount,
+      modeCounts,
+    };
+  } catch (err) {
+    if (!isMissingFirestoreIndexError(err)) throw err;
+    return scanGroupsFallback({
+      groupsCol,
+      limit,
+      offset: 0,
+      modeFilter,
+      modeCounts,
+      cursorType: "group_fallback_list",
+      mapGroupDoc,
+    });
+  }
 }
 
 /**
