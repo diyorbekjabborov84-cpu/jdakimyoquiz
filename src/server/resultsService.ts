@@ -8,6 +8,7 @@ import {
   parseKursQuizId,
 } from "../kurs/kursRepository.js";
 import {
+  fetchRecentResultsDocs,
   inferScopeFromChatId,
   normalizeStoredResultRow,
   ResultScope,
@@ -106,7 +107,7 @@ export async function getQuizResultsList(options: {
     // Guruh va foydalanuvchi nomlarini tezkor topish uchun keshlar
     const groupTitles = new Map<number, string>();
     try {
-      const groupSnap = await db.collection(FIRESTORE_COLLECTIONS.GROUPS).select("chatId", "title").limit(100).get();
+      const groupSnap = await db.collection(FIRESTORE_COLLECTIONS.GROUPS).select("chatId", "title").limit(500).get();
       for (const gDoc of groupSnap.docs) {
         const gData = gDoc.data();
         if (gData.chatId) groupTitles.set(Number(gData.chatId), gData.title || `Guruh ${gData.chatId}`);
@@ -120,7 +121,7 @@ export async function getQuizResultsList(options: {
       const userSnap = await db
         .collection(FIRESTORE_COLLECTIONS.USERS)
         .select("userId", "firstName", "username")
-        .limit(300)
+        .limit(1000)
         .get();
       for (const uDoc of userSnap.docs) {
         const uData = uDoc.data();
@@ -156,7 +157,7 @@ export async function getQuizResultsList(options: {
         queryRef = queryRef.where("chatId", "==", Number(options.chatId));
       }
 
-      const snap = await queryRef.limit(100).get();
+      const snap = await queryRef.limit(200).get();
 
       for (const doc of snap.docs) {
         const data = doc.data();
@@ -262,13 +263,9 @@ export async function getQuizResultsList(options: {
     const matchedUserSessionIds = new Set<string>();
 
     try {
-      let resultsQuery: any = db.collection(FIRESTORE_COLLECTIONS.RESULTS);
-      if (options.chatId) {
-        resultsQuery = resultsQuery.where("chatId", "==", Number(options.chatId));
-      }
-      const resultsSnap = await resultsQuery.limit(1000).get();
+      const resultDocs = await fetchRecentResultsDocs(db, 2000, options.chatId);
 
-      for (const doc of resultsSnap.docs) {
+      for (const doc of resultDocs) {
         const raw = doc.data();
         const sId = raw?.sessionId;
         if (!sId) continue;
@@ -315,7 +312,10 @@ export async function getQuizResultsList(options: {
 
       const existing = activeSessions.find((s) => s.sessionId === sId);
       if (existing) {
-        if (!existing.winner && item.results.length > 0) {
+        if (
+          item.results.length > 0 &&
+          (!existing.winner || item.results.length > existing.participantsCount)
+        ) {
           const sorted = [...item.results].sort((a, b) => (b.score || 0) - (a.score || 0));
           existing.winner = {
             name: sorted[0].firstName || "Ishtirokchi",

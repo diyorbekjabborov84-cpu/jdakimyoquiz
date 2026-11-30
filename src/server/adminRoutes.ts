@@ -591,10 +591,18 @@ export function createAdminRouter(
     const quizId = typeof req.query.quizId === "string" && req.query.quizId.trim()
       ? req.query.quizId.trim()
       : undefined;
-    const chatIdRaw = typeof req.query.chatId === "string" && req.query.chatId.trim()
-      ? parseInt(req.query.chatId, 10)
-      : undefined;
-    const chatId = chatIdRaw !== undefined && Number.isFinite(chatIdRaw) ? chatIdRaw : undefined;
+    let chatId: number | undefined;
+    if (typeof req.query.chatId === "string" && req.query.chatId.trim()) {
+      const parsedChatId = Number(req.query.chatId.trim());
+      if (!Number.isInteger(parsedChatId) || parsedChatId === 0) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_CHAT_ID",
+          message: "chatId noldan farqli butun son bo'lishi kerak.",
+        });
+      }
+      chatId = parsedChatId;
+    }
     const limitRaw = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 50;
 

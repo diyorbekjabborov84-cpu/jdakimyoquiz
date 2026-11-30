@@ -208,6 +208,53 @@ export interface CourseAnalyticsSummary {
 }
 
 const MAX_PROCESSED_SESSIONS = 50;
+const PROGRESS_TX_CONCURRENCY = 10;
+
+export function isValidActivityTimestamp(iso: unknown): iso is string {
+  return typeof iso === "string" && iso > "1971-01-01T00:00:00.000Z";
+}
+
+/**
+ * Firestore'da indeks xatosiz (composite index talab qilmasdan) eng so'nggi natijalarni olish.
+ * chatId filtrsiz so'rovda createdAt DESC bo'yicha o'qiydi; bo'sh bo'lsa eski/mock yozuvlar uchun fallback qiladi.
+ */
+export async function fetchRecentResultsDocs(
+  db: Firestore,
+  maxDocs = 2000,
+  chatId?: number
+): Promise<any[]> {
+  const col = db.collection(FIRESTORE_COLLECTIONS.RESULTS);
+  if (chatId !== undefined) {
+    const snap = await col.where("chatId", "==", chatId).limit(maxDocs).get();
+    return snap.docs || [];
+  }
+  try {
+    const orderedSnap = await col.orderBy("createdAt", "desc").limit(maxDocs).get();
+    if (orderedSnap.docs && orderedSnap.docs.length > 0) {
+      return orderedSnap.docs;
+    }
+  } catch {
+    // MockFirestore yoki indeks yo'q holatlarda quyidagi tartibsiz fallback ishlaydi
+  }
+  const fallbackSnap = await col.limit(maxDocs).get();
+  return fallbackSnap.docs || [];
+}
+
+async function loadAllActiveKursParticipants(trackFilter: KursTrackId | "all") {
+  const collected = [];
+  let page = 1;
+  while (page <= 20) {
+    const res = await listKursParticipants({
+      trackId: trackFilter !== "all" ? trackFilter : undefined,
+      limit: 200,
+      page,
+    }).catch(() => ({ items: [] as any[], total: 0, page, limit: 200 }));
+    collected.push(...res.items);
+    if (res.items.length < 200 || collected.length >= res.total) break;
+    page++;
+  }
+  return collected.filter((p) => !p.bloklangan);
+}
 
 export function inferScopeFromChatId(chatId: number): ResultScope {
   return Number(chatId) > 0 ? "private" : "group";
@@ -397,7 +444,12 @@ export async function recordSessionProgressToFirestore(
   const itemKey = `${meta.scope}:${session.quiz.id}`;
   const colRef = db.collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS);
 
-  for (const p of leaderboard) {
+  // Bir userId uchun parallel tranzaksiyalar to'qnashmasligi uchun noyob ro'yxat:
+  const uniqueParticipants = Array.from(
+    new Map(leaderboard.map((p) => [p.userId, p])).values()
+  );
+
+  const updateOneParticipant = async (p: ParticipantScore) => {
     const docRef = colRef.doc(String(p.userId));
     const percentage = totalQ > 0 ? Math.round((p.score / totalQ) * 100) : 0;
     const passed = percentage >= meta.passThresholdPercent;
@@ -456,6 +508,11 @@ export async function recordSessionProgressToFirestore(
       const updated = applyUpdate(snap.exists ? snap.data() : undefined);
       await docRef.set(updated, { merge: false });
     }
+  };
+
+  for (let i = 0; i < uniqueParticipants.length; i += PROGRESS_TX_CONCURRENCY) {
+    const chunk = uniqueParticipants.slice(i, i + PROGRESS_TX_CONCURRENCY);
+    await Promise.all(chunk.map(updateOneParticipant));
   }
 }
 
@@ -725,15 +782,19 @@ export async function getStudentProgressReport(
     : [];
 
   const lastPrivateAt =
-    progressDoc?.lastPrivateAt ||
-    rawResultAttempts.find((a) => a.scope === "private")?.createdAt ||
+    (isValidActivityTimestamp(progressDoc?.lastPrivateAt) ? progressDoc?.lastPrivateAt : null) ||
+    rawResultAttempts.find((a) => a.scope === "private" && isValidActivityTimestamp(a.createdAt))?.createdAt ||
     null;
   const lastGroupAt =
-    progressDoc?.lastGroupAt ||
-    rawResultAttempts.find((a) => a.scope === "group")?.createdAt ||
+    (isValidActivityTimestamp(progressDoc?.lastGroupAt) ? progressDoc?.lastGroupAt : null) ||
+    rawResultAttempts.find((a) => a.scope === "group" && isValidActivityTimestamp(a.createdAt))?.createdAt ||
     null;
-  const lastActivityAt =
-    progressDoc?.lastActivityAt || rawResultAttempts[0]?.createdAt || null;
+  const progressActivity = isValidActivityTimestamp(progressDoc?.lastActivityAt)
+    ? progressDoc?.lastActivityAt
+    : null;
+  const rawActivity =
+    rawResultAttempts.find((a) => isValidActivityTimestamp(a.createdAt))?.createdAt || null;
+  const lastActivityAt = progressActivity || rawActivity;
 
   return {
     user: {
@@ -786,21 +847,15 @@ export async function getCourseAnalyticsSummary(options?: {
   const passiveCutoffMs = nowMs - passiveDays * 86_400_000;
 
   const db = getFirestoreDb();
-  const participantsList = await listKursParticipants({
-    trackId: trackFilter !== "all" ? trackFilter : undefined,
-    limit: 200,
-    page: 1,
-  }).catch(() => ({ items: [], total: 0, page: 1, limit: 200 }));
-
-  const activeParticipants = participantsList.items.filter((p) => !p.bloklangan);
+  const activeParticipants = await loadAllActiveKursParticipants(trackFilter);
 
   const progressByUser = new Map<number, KursProgressDocument>();
   const rawResults: Array<ReturnType<typeof normalizeStoredResultRow>> = [];
 
   if (db) {
-    const [progSnap, resSnap] = await Promise.all([
-      db.collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS).limit(500).get().catch(() => null),
-      db.collection(FIRESTORE_COLLECTIONS.RESULTS).limit(1000).get().catch(() => null),
+    const [progSnap, resultDocs] = await Promise.all([
+      db.collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS).limit(2000).get().catch(() => null),
+      fetchRecentResultsDocs(db, 2000).catch(() => [] as any[]),
     ]);
 
     if (progSnap && progSnap.docs) {
@@ -811,14 +866,12 @@ export async function getCourseAnalyticsSummary(options?: {
       }
     }
 
-    if (resSnap && resSnap.docs) {
-      for (const d of resSnap.docs) {
-        const norm = normalizeStoredResultRow(d.data() || {});
-        if (norm.trackId === "asosiy") continue;
-        if (trackFilter !== "all" && norm.trackId !== trackFilter) continue;
-        if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
-        rawResults.push(norm);
-      }
+    for (const d of resultDocs) {
+      const norm = normalizeStoredResultRow(d.data() || {});
+      if (norm.trackId === "asosiy") continue;
+      if (trackFilter !== "all" && norm.trackId !== trackFilter) continue;
+      if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
+      rawResults.push(norm);
     }
   }
 
@@ -917,7 +970,9 @@ export async function getCourseAnalyticsSummary(options?: {
       solvedSet: new Set<string>(),
       passedSet: new Set<string>(),
     };
-    if (!ua.lastAt || r.createdAt > ua.lastAt) ua.lastAt = r.createdAt;
+    if (isValidActivityTimestamp(r.createdAt) && (!ua.lastAt || r.createdAt > ua.lastAt)) {
+      ua.lastAt = r.createdAt;
+    }
     if (r.scope === "private") ua.privAttempts++;
     else ua.grpAttempts++;
     ua.pctSum += r.percentage;
@@ -979,7 +1034,10 @@ export async function getCourseAnalyticsSummary(options?: {
         pctCount++;
         solvedSet.add(item.quizId);
         if (item.passed) passedSet.add(item.quizId);
-        if (item.lastSolvedAt && (!latestIso || item.lastSolvedAt > latestIso)) {
+        if (
+          isValidActivityTimestamp(item.lastSolvedAt) &&
+          (!latestIso || item.lastSolvedAt > latestIso)
+        ) {
           latestIso = item.lastSolvedAt;
         }
       }
@@ -1090,8 +1148,8 @@ export async function buildKursResultsCsvExport(options?: {
     const db = getFirestoreDb();
     const rows: Array<ReturnType<typeof normalizeStoredResultRow>> = [];
     if (db) {
-      const snap = await db.collection(FIRESTORE_COLLECTIONS.RESULTS).limit(2000).get();
-      for (const doc of snap.docs) {
+      const resultDocs = await fetchRecentResultsDocs(db, 2000);
+      for (const doc of resultDocs) {
         const norm = normalizeStoredResultRow(doc.data() || {});
         if (norm.trackId === "asosiy") continue;
         if (trackFilter !== "all" && norm.trackId !== trackFilter) continue;
@@ -1123,7 +1181,7 @@ export async function buildKursResultsCsvExport(options?: {
         r.trackId === "asosiy" ? "Asosiy" : getKursTrackMeta(r.trackId).shortTitle;
       lines.push(
         [
-          r.createdAt,
+          isValidActivityTimestamp(r.createdAt) ? r.createdAt : "",
           r.sessionId,
           r.scope === "private" ? "Shaxsiy" : "Guruh",
           trackLabel,

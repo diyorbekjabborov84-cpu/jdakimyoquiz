@@ -517,6 +517,15 @@ async function runTests() {
   assert.equal(passiveIds.includes(7001), false);
   assert.equal(passiveIds.includes(7004), false);
 
+  // Sanasi yo'q eski natija 1970-01-01 yoki 20000+ kun emas, null qaytarishi shart!
+  const passive7002 = analytics.passiveParticipants.find((p) => p.userId === 7002);
+  assert.ok(passive7002);
+  assert.equal(passive7002.lastActivityAt, null);
+  assert.equal(passive7002.daysSinceLastActivity, null);
+  const report7002 = await getStudentProgressReport(7002);
+  assert.equal(report7002.user.lastActivityAt, null);
+  assert.equal(report7002.user.lastPrivateAt, null);
+
   // CSV formula himoyasi
   assert.equal(escapeCsvCell("=1+1"), "'=1+1");
   assert.equal(escapeCsvCell("+SUM(A1:A2)"), "'+SUM(A1:A2)");
@@ -613,6 +622,27 @@ async function runTests() {
   const exportCsvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(exportBytes);
   assert.equal(exportCsvText.startsWith("\uFEFF"), true);
   assert.equal(exportCsvText.includes("KURS_D01"), true);
+
+  // 5.6 Noto'g'ri chatId validatsiyasi
+  const badChatRes = await reqJson("/api/admin/results?chatId=not_a_number");
+  assert.equal(badChatRes.status, 400);
+  assert.equal(badChatRes.data.error, "INVALID_CHAT_ID");
+
+  // 6. 200+ ishtirokchi sahifalash (pagination) tekshiruvi
+  for (let i = 0; i < 205; i++) {
+    const uid = 9000 + i;
+    await mockDb.collection(FIRESTORE_COLLECTIONS.KURS_PARTICIPANTS).doc(String(uid)).set({
+      userId: uid,
+      ism: `Talaba ${uid}`,
+      tracks: ["k0_ch1"],
+      bloklangan: false,
+      qoshilgan: "2026-04-01T00:00:00.000Z",
+      qoshgan: "admin",
+    });
+  }
+  const pagedAnalytics = await getCourseAnalyticsSummary({ trackId: "k0_ch1", passiveDays: 7 });
+  assert.equal(pagedAnalytics.kpis.totalParticipants, 208); // 3 ta oldingi + 205 ta yangi
+  assert.ok(pagedAnalytics.participantRankings.some((p) => p.userId === 9204));
 
   await new Promise<void>((resolve) => server.close(() => resolve()));
   clearKursDarslarForTest();
