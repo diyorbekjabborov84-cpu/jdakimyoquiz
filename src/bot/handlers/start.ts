@@ -57,7 +57,7 @@ export async function handleStart(ctx: Context): Promise<void> {
 
   if (payload) {
     if (/^(?:quiz_|start_)?(?:natijalar|natijalarim|stats|stat|progress)$/i.test(payload)) {
-      await handleMyStatsCommand(ctx);
+      await handleMyStatsCommand(ctx, shell);
       return;
     }
     const quizId = payload.replace(/^(quiz_|start_)/i, "");

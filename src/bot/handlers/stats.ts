@@ -457,7 +457,7 @@ export function buildStatsTrackModulesPayload(
       const actIcon = st.attempted ? "🔄" : "▶️";
       const prefix = m.tur === "dars" ? `${m.darsNumber}-dars` : `${m.darsNumber}-${TUR_SHORT_LABELS[m.tur]}`;
       return {
-        text: `${actIcon} ${prefix}: ${trimLabel(m.mavzu, 18)}`,
+        text: `${actIcon} ${prefix}: ${trimLabel(m.mavzu, 14)}`,
         callback_data: `m:k:itm:${m.quizId}:0`,
       };
     });
@@ -694,15 +694,26 @@ export function buildStatsHistoryPayload(
   };
 }
 
+function resolveDisplayTracks(
+  allowedTracks: KursTrackId[],
+  settings: Awaited<ReturnType<typeof getBotSettings>>
+): KursTrackId[] {
+  const enabled = allowedTracks.filter((id) => getTrackEffectiveSettings(settings, id).enabled);
+  return enabled.length > 0 ? enabled : allowedTracks;
+}
+
 /**
  * Telegramda /natijalar yoki /stat buyrug'ini qayta ishlash
  */
-export async function handleMyStatsCommand(ctx: Context): Promise<void> {
+export async function handleMyStatsCommand(
+  ctx: Context,
+  preResolvedShell?: Awaited<ReturnType<typeof resolveTrackShell>>
+): Promise<void> {
   const userId = ctx.from?.id;
   const chatId = ctx.chat?.id;
   if (!userId || !chatId) return;
 
-  const shell = await resolveTrackShell(ctx);
+  const shell = preResolvedShell ?? (await resolveTrackShell(ctx));
   if (shell.shell === "yopiq") {
     if (shell.reason === "group_disabled") {
       await replyGroupDisabledOnce(ctx);
@@ -742,10 +753,11 @@ export async function handleMyStatsCommand(ctx: Context): Promise<void> {
   }
 
   const [report, settings] = await Promise.all([
-    getStudentProgressReport(userId),
+    getStudentProgressReport(userId, { attemptsLimit: 200 }),
     getBotSettings(),
   ]);
-  const payload = buildStatsHomePayload(report, shell.allowedTracks, settings);
+  const displayTracks = resolveDisplayTracks(shell.allowedTracks, settings);
+  const payload = buildStatsHomePayload(report, displayTracks, settings);
   await ctx.reply(payload.text, {
     parse_mode: "HTML",
     reply_markup: payload.reply_markup,
@@ -793,9 +805,10 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
   }
 
   const [report, settings] = await Promise.all([
-    getStudentProgressReport(userId),
+    getStudentProgressReport(userId, { attemptsLimit: 200 }),
     getBotSettings(),
   ]);
+  const displayTracks = resolveDisplayTracks(shell.allowedTracks, settings);
   const preserveMessage = shouldPreservePreviousMessage(ctx, data);
   const sendPayload = async (payload: MenuMessagePayload) => {
     if (preserveMessage) {
@@ -810,7 +823,7 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
   };
 
   if (data === "m:s:home" || data === "m:s:home:new") {
-    await sendPayload(buildStatsHomePayload(report, shell.allowedTracks, settings));
+    await sendPayload(buildStatsHomePayload(report, displayTracks, settings));
     return;
   }
 
@@ -822,7 +835,7 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
       scopeRaw === "private" || scopeRaw === "group" ? scopeRaw : "all";
     const trackFilter: KursTrackId | "all" =
       trackRaw !== "all" && isValidKursTrackId(trackRaw) ? trackRaw : "all";
-    await sendPayload(buildStatsScopePayload(report, shell.allowedTracks, scope, trackFilter));
+    await sendPayload(buildStatsScopePayload(report, displayTracks, scope, trackFilter));
     return;
   }
 
@@ -832,13 +845,13 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
     const scopeRaw = parts[1];
     const page = Math.max(0, Number(parts[2] ?? 0) || 0);
     const trackId: KursTrackId =
-      isValidKursTrackId(trackRaw) && shell.allowedTracks.includes(trackRaw)
+      isValidKursTrackId(trackRaw) && displayTracks.includes(trackRaw)
         ? trackRaw
-        : shell.allowedTracks[0] || shell.trackId;
+        : displayTracks[0] || shell.trackId;
     const scope: ResultScope | "all" =
       scopeRaw === "private" || scopeRaw === "group" ? scopeRaw : "all";
     await sendPayload(
-      buildStatsTrackModulesPayload(report, shell.allowedTracks, trackId, scope, page)
+      buildStatsTrackModulesPayload(report, displayTracks, trackId, scope, page)
     );
     return;
   }
@@ -847,7 +860,7 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
     const trackRaw = data.slice("m:s:weak:".length);
     const trackFilter: KursTrackId | "all" =
       trackRaw !== "all" && isValidKursTrackId(trackRaw) ? trackRaw : "all";
-    await sendPayload(buildStatsWeakPayload(report, shell.allowedTracks, trackFilter));
+    await sendPayload(buildStatsWeakPayload(report, displayTracks, trackFilter));
     return;
   }
 
@@ -857,12 +870,12 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
     const page = Math.max(0, Number(parts[1] ?? 0) || 0);
     const scope: ResultScope | "all" =
       scopeRaw === "private" || scopeRaw === "group" ? scopeRaw : "all";
-    await sendPayload(buildStatsHistoryPayload(report, shell.allowedTracks, scope, page));
+    await sendPayload(buildStatsHistoryPayload(report, displayTracks, scope, page));
     return;
   }
 
   // Noma'lum sub-route bo'lsa bosh sahifaga qaytarish
-  await sendPayload(buildStatsHomePayload(report, shell.allowedTracks, settings));
+  await sendPayload(buildStatsHomePayload(report, displayTracks, settings));
 }
 
 export function getAllAvailableTracksOrder(): KursTrackId[] {

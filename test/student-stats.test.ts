@@ -483,6 +483,60 @@ async function runTests() {
   await startQuizById(ctxTryK02 as any, "K02_D17");
   assert.equal(ctxTryK02.replies.length, 1);
 
+  // 5. Bo'sh holat (0 urinish) va vaqtincha yopiq kurs filtri + 50+ urinish limiti
+  const freshUser = 7199;
+  await addKursParticipant({ userId: freshUser, ism: "Yangi Talaba", tracks: ["k0_ch1", "org_0"] });
+  const ctxFresh = makeCtx({ chatId: freshUser, chatType: "private", userId: freshUser, api });
+  await handleMyStatsCommand(ctxFresh as any);
+  assert.ok(ctxFresh.replies[0].text.includes("yechilgan testlar tarixi yo‘q"));
+  assert.equal(ctxFresh.replies[0].text.includes("NaN"), false);
+
+  // org_0 o'chirilganda m:s:trk:org_0 yopiq trackka kirmasligi shart
+  const { updateBotSettings } = await import("../src/settings/botSettings.js");
+  await updateBotSettings({ tracks: { org_0: { enabled: false } } });
+  const ctxDisabledTrackStats = makeCtx({
+    chatId: studentId,
+    chatType: "private",
+    userId: studentId,
+    callbackData: "m:s:trk:org_0:all:0",
+    api,
+  });
+  await handleMenuCallback(ctxDisabledTrackStats as any);
+  assert.equal(ctxDisabledTrackStats.edits[0].text.includes("Organik kimyo"), false);
+  assert.ok(ctxDisabledTrackStats.edits[0].text.includes("Kimyo 0 dan"));
+
+  // 55 ta urinish bo'lganda ham (avvalgi 50 limitdan oshganda) tarix va track kesimi to'liq sanashi
+  for (let idx = 0; idx < 55; idx++) {
+    await mockDb.collection(FIRESTORE_COLLECTIONS.RESULTS).doc(`bulk_55_${idx}_${freshUser}`).set({
+      sessionId: `bulk_sess_${idx}`,
+      quizId: "KURS_D01",
+      quizTitle: "1-dars. Atom tuzilishi (Sinov)",
+      chatId: freshUser,
+      scope: "private",
+      trackId: "k0_ch1",
+      tur: "dars",
+      darsNumber: 1,
+      userId: freshUser,
+      firstName: "Yangi Talaba",
+      score: 4,
+      totalQuestions: 4,
+      percentage: 100,
+      passed: true,
+      totalTimeMs: 8000,
+      answersCount: 4,
+      createdAt: new Date(Date.now() - idx * 60_000).toISOString(),
+    });
+  }
+  const ctxBulkHist = makeCtx({
+    chatId: freshUser,
+    chatType: "private",
+    userId: freshUser,
+    callbackData: "m:s:hist:private:0",
+    api,
+  });
+  await handleMenuCallback(ctxBulkHist as any);
+  assert.ok(ctxBulkHist.edits[0].text.includes("(55 ta)"));
+
   clearKursDarslarForTest();
   resetShellStateForTest();
   resetBotSettingsState();
