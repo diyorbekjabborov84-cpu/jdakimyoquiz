@@ -5,7 +5,8 @@ import { createAdminRouter } from "../src/server/adminRoutes.js";
 import { createApp } from "../src/server/app.js";
 import { createAdminSessionToken } from "../src/server/adminAuth.js";
 import { ADMIN_GOOGLE_EMAIL } from "../src/server/googleAuth.js";
-import { getGroupsList } from "../src/tracking/tracker.js";
+import { getGroupsList, getUsersList } from "../src/tracking/tracker.js";
+import { POST as bffLoginPost } from "../admin/app/api/auth/login/route.js";
 import { EnvConfig } from "../src/config/env.js";
 import {
   setCustomFirestoreDb,
@@ -609,6 +610,141 @@ async function runTests() {
     } finally {
       setCustomFirestoreDb(db as any);
     }
+
+    // 10. Regressiya: bo'sh lastActivity cursori, users fallback (code: 9), tracks=[], audit-logs limit=abc va login 400 JSON
+    await db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc("-1008003").set({
+      chatId: -1008003,
+      title: "Recovered Empty Ts 1",
+      titleLower: "recovered empty ts 1",
+      type: "group",
+      status: "active",
+      mode: "ochiq_emas",
+      lastActivity: "",
+    });
+    await db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc("-1008004").set({
+      chatId: -1008004,
+      title: "Recovered Empty Ts 2",
+      titleLower: "recovered empty ts 2",
+      type: "group",
+      status: "active",
+      mode: "ochiq_emas",
+      lastActivity: "",
+    });
+    const emptyTsP1 = await getGroupsList({ mode: "ochiq_emas", limit: 1 });
+    assert.equal(emptyTsP1.groups.length, 1);
+    assert.ok(emptyTsP1.nextCursor);
+    const emptyTsP2 = await getGroupsList({
+      mode: "ochiq_emas",
+      limit: 1,
+      cursor: emptyTsP1.nextCursor!,
+    });
+    assert.equal(emptyTsP2.groups.length, 1);
+
+    await db.collection(FIRESTORE_COLLECTIONS.USERS).doc("1101").set({
+      userId: 1101,
+      firstName: "Ali",
+      nameLower: "ali",
+      username: "ali_chem",
+      usernameLower: "ali_chem",
+      privateChatActive: true,
+      lastActivity: "2026-11-30T10:00:00.000Z",
+    });
+    await db.collection(FIRESTORE_COLLECTIONS.USERS).doc("1102").set({
+      userId: 1102,
+      firstName: "Alisher",
+      nameLower: "alisher",
+      username: "alisher_chem",
+      usernameLower: "alisher_chem",
+      privateChatActive: true,
+      lastActivity: "2026-11-30T11:00:00.000Z",
+    });
+    const usersIndexMissingDb = {
+      ...db,
+      collection(name: string) {
+        const realCol = db.collection(name);
+        if (name !== FIRESTORE_COLLECTIONS.USERS) return realCol;
+        const wrapUserIdx = (q: any, hasFieldSortOrRange = false): any => ({
+          where(field: string, op: string, val: any) {
+            return wrapUserIdx(q.where(field, op, val), true);
+          },
+          orderBy(field = "__name__", dir = "asc") {
+            return wrapUserIdx(q.orderBy(field, dir), hasFieldSortOrRange || field !== "__name__");
+          },
+          startAfter(...vals: any[]) {
+            return wrapUserIdx(q.startAfter(...vals), hasFieldSortOrRange);
+          },
+          limit(n: number) {
+            const inner = q.limit(n);
+            return {
+              async get() {
+                if (hasFieldSortOrRange) {
+                  const err: any = new Error("9 FAILED_PRECONDITION: The query requires an index.");
+                  err.code = 9;
+                  throw err;
+                }
+                return inner.get();
+              },
+            };
+          },
+          count() {
+            return q.count();
+          },
+          async get() {
+            if (hasFieldSortOrRange) {
+              const err: any = new Error("9 FAILED_PRECONDITION: The query requires an index.");
+              err.code = 9;
+              throw err;
+            }
+            return q.get();
+          },
+        });
+        return {
+          ...realCol,
+          ...wrapUserIdx(realCol),
+          doc: realCol.doc.bind(realCol),
+          add: realCol.add.bind(realCol),
+        };
+      },
+    };
+    setCustomFirestoreDb(usersIndexMissingDb as any);
+    try {
+      const uPage1 = await getUsersList({ limit: 1 });
+      assert.equal(uPage1.users.length, 1);
+      assert.equal(Number(uPage1.users[0].userId), 1102);
+      assert.ok(uPage1.nextCursor);
+      const uPage2 = await getUsersList({ limit: 1, cursor: uPage1.nextCursor! });
+      assert.equal(uPage2.users.length, 1);
+      assert.equal(Number(uPage2.users[0].userId), 1101);
+      const uSearch = await getUsersList({ query: "@ali_", limit: 5 });
+      assert.equal(uSearch.users.length, 1);
+      assert.equal(Number(uSearch.users[0].userId), 1101);
+    } finally {
+      setCustomFirestoreDb(db as any);
+    }
+
+    const emptyTracksPatchRes = await fetch(`http://127.0.0.1:${port}/api/admin/kurs/ishtirokchilar/9001`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ tracks: [] }),
+    });
+    assert.equal(emptyTracksPatchRes.status, 400);
+    const emptyTracksJson = await emptyTracksPatchRes.json();
+    assert.equal(emptyTracksJson.error, "INVALID_TRACKS");
+
+    const auditNanRes = await bffAuditLogsGet(
+      makeBffReq("http://localhost:3000/api/audit-logs?limit=abc", "GET", undefined, token)
+    );
+    assert.equal(auditNanRes.status, 200);
+
+    const badLoginReq = await bffLoginPost(
+      makeBffReq("http://localhost:3000/api/auth/login", "POST", new SyntaxError("bad"), null)
+    );
+    assert.equal(badLoginReq.status, 400);
+    const badLoginJson = await badLoginReq.json();
+    assert.equal(badLoginJson.error, "INVALID_JSON");
 
     console.log("🎉 BARCHA 5-BOSQICH BFF VA AUDIT REGRESSIYA TESTLARI MUVAFFAQIYATLI O'TDI!");
   } finally {

@@ -369,28 +369,13 @@ function isMissingFirestoreIndexError(err: any): boolean {
   return /requires an index/i.test(msg);
 }
 
-/**
- * Firestore kompozit indeksi hali yaratilmagan holatda (`FAILED_PRECONDITION`)
- * `__name__` bo'yicha xavfsiz skan qilib, xotirada filtrlaydi va sahifalaydi.
- */
-async function scanGroupsFallback(params: {
-  groupsCol: any;
-  limit: number;
-  offset: number;
-  modeFilter?: GroupShellMode;
-  qLower?: string;
-  modeCounts: GroupModeCounts;
-  cursorType: "group_fallback_list" | "group_fallback_search";
-  mapGroupDoc: (doc: any) => GroupRecord;
-}): Promise<GroupsResult> {
-  const { groupsCol, limit, offset, modeFilter, qLower, modeCounts, cursorType, mapGroupDoc } = params;
+async function scanCollectionDocsById(col: any, maxDocs = 5000): Promise<any[]> {
   const chunkSize = 500;
-  const maxDocs = 5000;
   const docMap = new Map<string, any>();
   let afterId: string | undefined;
 
   while (docMap.size < maxDocs) {
-    let qRef: any = typeof groupsCol.orderBy === "function" ? groupsCol.orderBy("__name__") : groupsCol;
+    let qRef: any = typeof col.orderBy === "function" ? col.orderBy("__name__") : col;
     const supportsStartAfter = typeof qRef.startAfter === "function";
     if (afterId && supportsStartAfter) {
       qRef = qRef.startAfter(afterId);
@@ -406,18 +391,34 @@ async function scanGroupsFallback(params: {
       docMap.set(String(d.id), d);
     }
 
-    if (
-      typeof groupsCol.orderBy !== "function" ||
-      !supportsStartAfter ||
-      batchDocs.length < chunkSize
-    ) {
+    if (typeof col.orderBy !== "function" || !supportsStartAfter || batchDocs.length < chunkSize) {
       break;
     }
     afterId = String(batchDocs[batchDocs.length - 1].id);
   }
 
+  return Array.from(docMap.values());
+}
+
+/**
+ * Firestore kompozit indeksi hali yaratilmagan holatda (`FAILED_PRECONDITION`)
+ * `__name__` bo'yicha xavfsiz skan qilib, xotirada filtrlaydi va sahifalaydi.
+ */
+async function scanGroupsFallback(params: {
+  groupsCol: any;
+  limit: number;
+  offset: number;
+  modeFilter?: GroupShellMode;
+  qLower?: string;
+  modeCounts: GroupModeCounts;
+  cursorType: "group_fallback_list" | "group_fallback_search";
+  mapGroupDoc: (doc: any) => GroupRecord;
+}): Promise<GroupsResult> {
+  const { groupsCol, limit, offset, modeFilter, qLower, modeCounts, cursorType, mapGroupDoc } = params;
+  const allDocs = await scanCollectionDocsById(groupsCol);
+
   const matched: any[] = [];
-  for (const d of docMap.values()) {
+  for (const d of allDocs) {
     const data = d.data() || {};
     const docMode: GroupShellMode = isValidGroupMode(data.mode) ? data.mode : "asosiy";
     const modeMatches =
@@ -677,7 +678,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
         parsedCursor.type !== "group_search" ||
         parsedCursor.q !== qLower ||
         (parsedCursor.mode || undefined) !== modeFilter ||
-        !parsedCursor.titleLower ||
+        typeof parsedCursor.titleLower !== "string" ||
         !parsedCursor.id
       ) {
         throw new InvalidCursorError();
@@ -716,7 +717,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
               type: "group_search",
               q: qLower,
               ...(modeFilter ? { mode: modeFilter } : {}),
-              titleLower: lastDoc.data().titleLower,
+              titleLower: lastDoc.data().titleLower ?? "",
               id: lastDoc.id,
             })
           : null;
@@ -838,7 +839,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
     if (
       parsedCursor.type !== "group_list" ||
       (parsedCursor.mode || undefined) !== modeFilter ||
-      !parsedCursor.lastActivity ||
+      typeof parsedCursor.lastActivity !== "string" ||
       !parsedCursor.id
     ) {
       throw new InvalidCursorError();
@@ -871,7 +872,7 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
         ? encodeCursor({
             type: "group_list",
             ...(modeFilter ? { mode: modeFilter } : {}),
-            lastActivity: lastDoc.data().lastActivity,
+            lastActivity: lastDoc.data().lastActivity ?? "",
             id: lastDoc.id,
           })
         : null;
@@ -897,6 +898,98 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   }
 }
 
+function mapUserDoc(doc: any): BotUserRecord {
+  const data = doc.data() || {};
+  return {
+    userId: data.userId ?? doc.id,
+    firstName: data.firstName || "Foydalanuvchi",
+    lastName: data.lastName ?? null,
+    username: data.username ?? null,
+    privateChatActive: Boolean(data.privateChatActive),
+    lastActivity: data.lastActivity || data.updatedAt || "",
+    updatedAt: data.updatedAt || "",
+    createdAt: data.createdAt,
+  };
+}
+
+async function scanUsersFallback(params: {
+  usersCol: any;
+  limit: number;
+  offset: number;
+  qLower?: string;
+  isExplicitUsername?: boolean;
+  cursorType: "user_fallback_list" | "user_fallback_username" | "user_fallback_multi";
+}): Promise<UsersResult> {
+  const { usersCol, limit, offset, qLower, isExplicitUsername, cursorType } = params;
+  const allDocs = await scanCollectionDocsById(usersCol);
+  const compareAsc = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+  let matched: any[] = [];
+  if (cursorType === "user_fallback_username") {
+    const cleanQ = qLower || "";
+    matched = allDocs
+      .filter((d) => {
+        const data = d.data() || {};
+        return typeof data.usernameLower === "string" && data.usernameLower.startsWith(cleanQ);
+      })
+      .sort((a, b) => {
+        const ua = String(a.data()?.usernameLower ?? "");
+        const ub = String(b.data()?.usernameLower ?? "");
+        return ua !== ub ? compareAsc(ua, ub) : compareAsc(String(a.id), String(b.id));
+      });
+  } else if (cursorType === "user_fallback_multi" && qLower) {
+    const usernameHits = allDocs
+      .filter((d) => {
+        const data = d.data() || {};
+        return typeof data.usernameLower === "string" && data.usernameLower.startsWith(qLower);
+      })
+      .sort((a, b) => {
+        const ua = String(a.data()?.usernameLower ?? "");
+        const ub = String(b.data()?.usernameLower ?? "");
+        return ua !== ub ? compareAsc(ua, ub) : compareAsc(String(a.id), String(b.id));
+      });
+    const usernameIds = new Set(usernameHits.map((d) => String(d.id)));
+    const nameHits = allDocs
+      .filter((d) => {
+        if (usernameIds.has(String(d.id))) return false;
+        const data = d.data() || {};
+        const nl = String(data.nameLower ?? data.firstName ?? "").toLowerCase();
+        return nl.startsWith(qLower);
+      })
+      .sort((a, b) => {
+        const na = String(a.data()?.nameLower ?? a.data()?.firstName ?? "").toLowerCase();
+        const nb = String(b.data()?.nameLower ?? b.data()?.firstName ?? "").toLowerCase();
+        return na !== nb ? compareAsc(na, nb) : compareAsc(String(a.id), String(b.id));
+      });
+    matched = [...usernameHits, ...nameHits];
+  } else {
+    matched = [...allDocs].sort((a, b) => {
+      const da = a.data() || {};
+      const dbData = b.data() || {};
+      const la = String(da.lastActivity || da.updatedAt || "");
+      const lb = String(dbData.lastActivity || dbData.updatedAt || "");
+      if (la !== lb) return lb < la ? -1 : 1;
+      return String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0;
+    });
+  }
+
+  const sliced = matched.slice(offset, offset + limit);
+  const hasMore = matched.length > offset + limit;
+  return {
+    users: sliced.map(mapUserDoc),
+    nextCursor: hasMore
+      ? encodeCursor({
+          type: cursorType,
+          ...(qLower !== undefined && cursorType !== "user_fallback_list" ? { q: qLower } : {}),
+          ...(isExplicitUsername ? { explicit: true } : {}),
+          offset: offset + sliced.length,
+        })
+      : null,
+    hasMore,
+    total: cursorType === "user_fallback_multi" ? null : matched.length,
+  };
+}
+
 /**
  * Ma'lum foydalanuvchilar ro'yxatini olish (server qidiruvi, barqaror cursor va limit+1 sahifalash)
  */
@@ -917,20 +1010,8 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
   if (q && /^\d+$/.test(q)) {
     const idDoc = await usersCol.doc(q).get();
     if (idDoc.exists) {
-      const data = idDoc.data()!;
       return {
-        users: [
-          {
-            userId: data.userId ?? idDoc.id,
-            firstName: data.firstName || "Foydalanuvchi",
-            lastName: data.lastName ?? null,
-            username: data.username ?? null,
-            privateChatActive: Boolean(data.privateChatActive),
-            lastActivity: data.lastActivity || data.updatedAt || "",
-            updatedAt: data.updatedAt || "",
-            createdAt: data.createdAt,
-          },
-        ],
+        users: [mapUserDoc(idDoc)],
         nextCursor: null,
         hasMore: false,
         total: 1,
@@ -951,60 +1032,95 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
     if (isExplicitUsername) cleanQ = cleanQ.substring(1);
 
     if (isExplicitUsername) {
-      // Faqat username bo'yicha qidiruv
-      const queryBase = usersCol
-        .where("usernameLower", ">=", cleanQ)
-        .where("usernameLower", "<=", cleanQ + "\uf8ff");
-
-      const countSnap = await queryBase.count().get();
-      const totalMatching = countSnap.data().count;
-
-      let queryRef = queryBase
-        .orderBy("usernameLower", "asc")
-        .orderBy("__name__", "asc");
-
-      if (parsedCursor) {
-        if (parsedCursor.type !== "user_search_username" || parsedCursor.q !== cleanQ || !parsedCursor.usernameLower || !parsedCursor.id) {
+      if (parsedCursor?.type === "user_fallback_username") {
+        if (parsedCursor.q !== cleanQ || typeof parsedCursor.offset !== "number" || parsedCursor.offset < 0) {
           throw new InvalidCursorError();
         }
-        queryRef = queryRef.startAfter(parsedCursor.usernameLower, parsedCursor.id);
+        return scanUsersFallback({
+          usersCol,
+          limit,
+          offset: parsedCursor.offset,
+          qLower: cleanQ,
+          isExplicitUsername: true,
+          cursorType: "user_fallback_username",
+        });
       }
 
-      const snapshot = await queryRef.limit(limit + 1).get();
-      const hasMore = snapshot.docs.length > limit;
-      const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+      if (parsedCursor) {
+        if (
+          parsedCursor.type !== "user_search_username" ||
+          parsedCursor.q !== cleanQ ||
+          typeof parsedCursor.usernameLower !== "string" ||
+          !parsedCursor.id
+        ) {
+          throw new InvalidCursorError();
+        }
+      }
 
-      const items: BotUserRecord[] = docs.map((doc: any) => {
-        const data = doc.data();
+      try {
+        // Faqat username bo'yicha qidiruv
+        const queryBase = usersCol
+          .where("usernameLower", ">=", cleanQ)
+          .where("usernameLower", "<=", cleanQ + "\uf8ff");
+
+        const countSnap = await queryBase.count().get();
+        const totalMatching = countSnap.data().count;
+
+        let queryRef = queryBase
+          .orderBy("usernameLower", "asc")
+          .orderBy("__name__", "asc");
+
+        if (parsedCursor) {
+          queryRef = queryRef.startAfter(parsedCursor.usernameLower, parsedCursor.id);
+        }
+
+        const snapshot = await queryRef.limit(limit + 1).get();
+        const hasMore = snapshot.docs.length > limit;
+        const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+
+        const items: BotUserRecord[] = docs.map(mapUserDoc);
+
+        const lastDoc = docs[docs.length - 1];
+        const nextCursor =
+          hasMore && lastDoc
+            ? encodeCursor({
+                type: "user_search_username",
+                q: cleanQ,
+                usernameLower: lastDoc.data().usernameLower ?? "",
+                id: lastDoc.id,
+              })
+            : null;
+
         return {
-          userId: data.userId ?? doc.id,
-          firstName: data.firstName || "Foydalanuvchi",
-          lastName: data.lastName ?? null,
-          username: data.username ?? null,
-          privateChatActive: Boolean(data.privateChatActive),
-          lastActivity: data.lastActivity || data.updatedAt || "",
-          updatedAt: data.updatedAt || "",
-          createdAt: data.createdAt,
+          users: items,
+          nextCursor,
+          hasMore,
+          total: totalMatching,
         };
+      } catch (err) {
+        if (!isMissingFirestoreIndexError(err)) throw err;
+        return scanUsersFallback({
+          usersCol,
+          limit,
+          offset: 0,
+          qLower: cleanQ,
+          isExplicitUsername: true,
+          cursorType: "user_fallback_username",
+        });
+      }
+    }
+
+    if (parsedCursor?.type === "user_fallback_multi") {
+      if (parsedCursor.q !== cleanQ || typeof parsedCursor.offset !== "number" || parsedCursor.offset < 0) {
+        throw new InvalidCursorError();
+      }
+      return scanUsersFallback({
+        usersCol,
+        limit,
+        offset: parsedCursor.offset,
+        qLower: cleanQ,
+        cursorType: "user_fallback_multi",
       });
-
-      const lastDoc = docs[docs.length - 1];
-      const nextCursor =
-        hasMore && lastDoc
-          ? encodeCursor({
-              type: "user_search_username",
-              q: cleanQ,
-              usernameLower: lastDoc.data().usernameLower,
-              id: lastDoc.id,
-            })
-          : null;
-
-      return {
-        users: items,
-        nextCursor,
-        hasMore,
-        total: totalMatching,
-      };
     }
 
     // Username mosliklari avval, faqat ismga moslar keyin. Har ikkala oqimni
@@ -1012,125 +1128,141 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
     if (parsedCursor && (
       parsedCursor.type !== "user_search_multi" || parsedCursor.q !== cleanQ ||
       !["username", "name"].includes(parsedCursor.stage) ||
-      typeof parsedCursor.val !== "string" || !parsedCursor.val ||
+      typeof parsedCursor.val !== "string" ||
       typeof parsedCursor.id !== "string" || !parsedCursor.id
     )) {
       throw new InvalidCursorError();
     }
 
-    type SearchHit = { doc: any; stage: "username" | "name"; val: string };
-    const hits: SearchHit[] = [];
-    const batchSize = Math.max(limit + 1, 100);
+    try {
+      type SearchHit = { doc: any; stage: "username" | "name"; val: string };
+      const hits: SearchHit[] = [];
+      const batchSize = Math.max(limit + 1, 100);
 
-    for (const stage of ["username", "name"] as const) {
-      if (parsedCursor?.stage === "name" && stage === "username") continue;
+      for (const stage of ["username", "name"] as const) {
+        if (parsedCursor?.stage === "name" && stage === "username") continue;
 
-      const field = stage === "username" ? "usernameLower" : "nameLower";
-      let afterVal = parsedCursor?.stage === stage ? parsedCursor.val : undefined;
-      let afterId = parsedCursor?.stage === stage ? parsedCursor.id : undefined;
+        const field = stage === "username" ? "usernameLower" : "nameLower";
+        let afterVal = parsedCursor?.stage === stage ? parsedCursor.val : undefined;
+        let afterId = parsedCursor?.stage === stage ? parsedCursor.id : undefined;
 
-      while (hits.length <= limit) {
-        let queryRef = usersCol
-          .where(field, ">=", cleanQ)
-          .where(field, "<=", cleanQ + "\uf8ff")
-          .orderBy(field, "asc")
-          .orderBy("__name__", "asc");
-        if (afterVal && afterId) queryRef = queryRef.startAfter(afterVal, afterId);
+        while (hits.length <= limit) {
+          let queryRef = usersCol
+            .where(field, ">=", cleanQ)
+            .where(field, "<=", cleanQ + "\uf8ff")
+            .orderBy(field, "asc")
+            .orderBy("__name__", "asc");
+          if (afterVal !== undefined && afterId) queryRef = queryRef.startAfter(afterVal, afterId);
 
-        const snap = await queryRef.limit(batchSize).get();
-        if (snap.docs.length === 0) break;
+          const snap = await queryRef.limit(batchSize).get();
+          if (snap.docs.length === 0) break;
 
-        for (const doc of snap.docs) {
-          const data = doc.data();
-          afterVal = data[field];
-          afterId = doc.id;
-          if (stage === "name") {
-            const username = data.usernameLower || "";
-            if (username >= cleanQ && username <= cleanQ + "\uf8ff") continue;
+          for (const doc of snap.docs) {
+            const data = doc.data();
+            afterVal = data[field];
+            afterId = doc.id;
+            if (stage === "name") {
+              const username = data.usernameLower || "";
+              if (username >= cleanQ && username <= cleanQ + "\uf8ff") continue;
+            }
+            hits.push({ doc, stage, val: data[field] });
+            if (hits.length > limit) break;
           }
-          hits.push({ doc, stage, val: data[field] });
-          if (hits.length > limit) break;
+
+          if (hits.length > limit || snap.docs.length < batchSize) break;
         }
-
-        if (hits.length > limit || snap.docs.length < batchSize) break;
+        if (hits.length > limit) break;
       }
-      if (hits.length > limit) break;
+
+      const hasMore = hits.length > limit;
+      const pageHits = hits.slice(0, limit);
+      const users: BotUserRecord[] = pageHits.map(({ doc }) => mapUserDoc(doc));
+      const lastHit = pageHits[pageHits.length - 1];
+      const nextCursor = hasMore && lastHit ? encodeCursor({
+        type: "user_search_multi",
+        q: cleanQ,
+        stage: lastHit.stage,
+        val: lastHit.val ?? "",
+        id: lastHit.doc.id,
+      }) : null;
+
+      return { users, nextCursor, hasMore, total: null };
+    } catch (err) {
+      if (!isMissingFirestoreIndexError(err)) throw err;
+      return scanUsersFallback({
+        usersCol,
+        limit,
+        offset: 0,
+        qLower: cleanQ,
+        cursorType: "user_fallback_multi",
+      });
     }
-
-    const hasMore = hits.length > limit;
-    const pageHits = hits.slice(0, limit);
-    const users: BotUserRecord[] = pageHits.map(({ doc }) => {
-      const data = doc.data();
-      return {
-        userId: data.userId ?? doc.id,
-        firstName: data.firstName || "Foydalanuvchi",
-        lastName: data.lastName ?? null,
-        username: data.username ?? null,
-        privateChatActive: Boolean(data.privateChatActive),
-        lastActivity: data.lastActivity || data.updatedAt || "",
-        updatedAt: data.updatedAt || "",
-        createdAt: data.createdAt,
-      };
-    });
-    const lastHit = pageHits[pageHits.length - 1];
-    const nextCursor = hasMore && lastHit ? encodeCursor({
-      type: "user_search_multi",
-      q: cleanQ,
-      stage: lastHit.stage,
-      val: lastHit.val,
-      id: lastHit.doc.id,
-    }) : null;
-
-    return { users, nextCursor, hasMore, total: null };
   }
 
   // 3. Standart tartiblangan ro'yxat (lastActivity desc + __name__ desc)
-  const totalSnap = await usersCol.count().get();
-  const totalCount = totalSnap.data().count;
-
-  let queryRef = usersCol
-    .orderBy("lastActivity", "desc")
-    .orderBy("__name__", "desc");
-
-  if (parsedCursor) {
-    if (parsedCursor.type !== "user_list" || !parsedCursor.lastActivity || !parsedCursor.id) {
+  if (parsedCursor?.type === "user_fallback_list") {
+    if (typeof parsedCursor.offset !== "number" || parsedCursor.offset < 0) {
       throw new InvalidCursorError();
     }
-    queryRef = queryRef.startAfter(parsedCursor.lastActivity, parsedCursor.id);
+    return scanUsersFallback({
+      usersCol,
+      limit,
+      offset: parsedCursor.offset,
+      cursorType: "user_fallback_list",
+    });
   }
 
-  const snapshot = await queryRef.limit(limit + 1).get();
-  const hasMore = snapshot.docs.length > limit;
-  const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+  if (parsedCursor) {
+    if (
+      parsedCursor.type !== "user_list" ||
+      typeof parsedCursor.lastActivity !== "string" ||
+      !parsedCursor.id
+    ) {
+      throw new InvalidCursorError();
+    }
+  }
 
-  const items: BotUserRecord[] = docs.map((doc: any) => {
-    const data = doc.data();
+  try {
+    const totalSnap = await usersCol.count().get();
+    const totalCount = totalSnap.data().count;
+
+    let queryRef = usersCol
+      .orderBy("lastActivity", "desc")
+      .orderBy("__name__", "desc");
+
+    if (parsedCursor) {
+      queryRef = queryRef.startAfter(parsedCursor.lastActivity, parsedCursor.id);
+    }
+
+    const snapshot = await queryRef.limit(limit + 1).get();
+    const hasMore = snapshot.docs.length > limit;
+    const docs = hasMore ? snapshot.docs.slice(0, limit) : snapshot.docs;
+
+    const items: BotUserRecord[] = docs.map(mapUserDoc);
+
+    const lastDoc = docs[docs.length - 1];
+    const nextCursor =
+      hasMore && lastDoc
+        ? encodeCursor({
+            type: "user_list",
+            lastActivity: lastDoc.data().lastActivity ?? "",
+            id: lastDoc.id,
+          })
+        : null;
+
     return {
-      userId: data.userId ?? doc.id,
-      firstName: data.firstName || "Foydalanuvchi",
-      lastName: data.lastName ?? null,
-      username: data.username ?? null,
-      privateChatActive: Boolean(data.privateChatActive),
-      lastActivity: data.lastActivity || data.updatedAt || "",
-      updatedAt: data.updatedAt || "",
-      createdAt: data.createdAt,
+      users: items,
+      nextCursor,
+      hasMore,
+      total: totalCount,
     };
-  });
-
-  const lastDoc = docs[docs.length - 1];
-  const nextCursor =
-    hasMore && lastDoc
-      ? encodeCursor({
-          type: "user_list",
-          lastActivity: lastDoc.data().lastActivity,
-          id: lastDoc.id,
-        })
-      : null;
-
-  return {
-    users: items,
-    nextCursor,
-    hasMore,
-    total: totalCount,
-  };
+  } catch (err) {
+    if (!isMissingFirestoreIndexError(err)) throw err;
+    return scanUsersFallback({
+      usersCol,
+      limit,
+      offset: 0,
+      cursorType: "user_fallback_list",
+    });
+  }
 }

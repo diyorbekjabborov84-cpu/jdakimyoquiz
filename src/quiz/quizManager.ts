@@ -406,6 +406,10 @@ export class QuizManager {
         `[Quiz] Chatda yangi quiz boshlandi (chatId: ${chatId}, savollar soni: ${quiz.questions.length})`
       );
 
+      if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+        return { success: false, message: "⚠️ Test to'xtatilgan." };
+      }
+
       // 3 soniyadan keyin 1-savol yuboriladi
       session.timer = setTimeout(() => {
         this.runTimerTask(chatId, "sendNextQuestion", () => this.sendNextQuestion(chatId, api), api);
@@ -431,6 +435,9 @@ export class QuizManager {
     session.version += 1;
 
     await this.sessionStorage.saveSession(session);
+    if (!this.isCurrentSessionWithStatus(chatId, session, "paused")) {
+      return;
+    }
 
     const questionNumber = session.currentQuestionIndex + 1;
     const totalQuestions = session.quiz.questions.length;
@@ -551,7 +558,13 @@ export class QuizManager {
         await api.sendPhoto(chatId, photoPayload, {
           caption: `[${questionNumber}/${totalQuestions}]`,
         });
+        if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+          return;
+        }
       } catch (photoError: any) {
+        if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+          return;
+        }
         console.error(`[QuizManager] Telegramga rasm yuborishda xatolik (chat: ${chatId}):`, photoError);
 
         // Rasm Telegramga bormadi! Savol indeksi orqaga qaytariladi va poll yuborilmaydi
@@ -616,7 +629,14 @@ export class QuizManager {
         explanation: q.explanation,
         open_period: q.timeLimitSeconds, // Telegramning rasmiy taymeri
       });
+      if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+        api.stopPoll(chatId, message.message_id).catch(() => {});
+        return;
+      }
     } catch (telegramError: any) {
+      if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+        return;
+      }
       console.error(`[QuizManager] Telegramga savol yuborishda xatolik (chat: ${chatId}):`, telegramError);
 
       // Savol Telegramga bormadi! Faqat shu holatda savol indeksi orqaga qaytariladi
@@ -745,6 +765,10 @@ export class QuizManager {
       console.error(`[QuizManager] handleQuestionTimeout saqlashda xatolik (chatId: ${chatId}):`, saveErr);
     }
 
+    if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
+      return;
+    }
+
     // Oxirgi savoldan keyin savollar tugagan bo'lsa, pauza o'rniga yakuniy natija chiqsin
     const isLastQuestion = session.currentQuestionIndex >= session.quiz.questions.length - 1;
     if (isLastQuestion) {
@@ -870,7 +894,13 @@ export class QuizManager {
       // Shaxsiy chatda yagona ishtirokchi javob berdi: savol vaqti tugashini kutmasdan,
       // qisqa pauzadan so'ng savolni yopib keyingisiga o'tamiz. Guruhlarda vaqt oxirigacha kutiladi.
       const api = this.questionApis.get(pollInfo.chatId);
-      if (pollInfo.chatId > 0 && api) {
+      if (
+        pollInfo.chatId > 0 &&
+        api &&
+        !pollInfo.isClosed &&
+        this.isCurrentSessionWithStatus(pollInfo.chatId, session, "running") &&
+        session.currentPollId === answer.pollId
+      ) {
         const chatId = pollInfo.chatId;
         this.clearSessionTimer(session);
         session.timer = setTimeout(() => {
@@ -1157,6 +1187,9 @@ export class QuizManager {
 
     // Finishing holatini bazaga saqlaymiz (xatolik yutilmaydi!)
     await this.sessionStorage.saveSession(session);
+    if (!this.isCurrentSessionWithStatus(chatId, session, "finishing")) {
+      return;
+    }
 
     const leaderboard = this.getLeaderboard(chatId);
     console.log(
@@ -1174,6 +1207,10 @@ export class QuizManager {
       // Natija bazaga yozilmagan taqdirda xabar yuborilmaydi va sessiya finishing holatida qoladi
       // isQuizActive true qaytaradi, shu sababli boshqa odam yangi quiz boshlay olmaydi!
       throw saveResultsErr;
+    }
+
+    if (!this.isCurrentSessionWithStatus(chatId, session, "finishing")) {
+      return;
     }
 
     // 2-QADAM: Natijalar bazaga muvaffaqiyatli saqlangach, natija xabari e'lon qilinadi
@@ -1229,6 +1266,10 @@ export class QuizManager {
         // Sessiya finishing holatida qoladi va qayta urinish imkoniyati saqlanadi.
         throw sendErr;
       }
+    }
+
+    if (!this.isCurrentSessionWithStatus(chatId, session, "finishing")) {
+      return;
     }
 
     // 3-QADAM: Hammasi muvaffaqiyatli yakunlandi, endi sessiyani tozalaymiz
@@ -1342,6 +1383,14 @@ export class QuizManager {
     session.timer = setTimeout(() => {
       this.runTimerTask(chatId, "finishQuiz (qayta urinish)", () => this.finishQuiz(chatId, api), api);
     }, delayMs);
+  }
+
+  private isCurrentSessionWithStatus(
+    chatId: number,
+    session: QuizSession,
+    expectedStatus: QuizSession["status"]
+  ): boolean {
+    return this.sessions.get(chatId) === session && session.status === expectedStatus;
   }
 
   private clearSessionTimer(session: QuizSession): void {

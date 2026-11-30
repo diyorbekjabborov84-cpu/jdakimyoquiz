@@ -885,11 +885,15 @@ export function createAdminRouter(
     const ism = typeof req.body?.ism === "string" ? req.body.ism.trim() : "";
     let tracks: KursTrackId[] | undefined;
     if (req.body?.tracks !== undefined) {
-      if (!Array.isArray(req.body.tracks) || req.body.tracks.some((t: unknown) => !isValidKursTrackId(t))) {
+      if (
+        !Array.isArray(req.body.tracks) ||
+        req.body.tracks.length === 0 ||
+        req.body.tracks.some((t: unknown) => !isValidKursTrackId(t))
+      ) {
         return res.status(400).json({
           ok: false,
           error: "INVALID_TRACKS",
-          message: "tracks faqat ruxsat etilgan bo'lim ID laridan iborat massiv bo'lishi kerak (k0_ch1, k0_ch2, org_0).",
+          message: "tracks kamida bitta ruxsat etilgan bo'lim ID sidan iborat massiv bo'lishi kerak (k0_ch1, k0_ch2, org_0).",
         });
       }
       tracks = req.body.tracks;
@@ -950,11 +954,16 @@ export function createAdminRouter(
       });
     }
 
-    if (hasTracks && (!Array.isArray(body.tracks) || body.tracks.some((t: unknown) => !isValidKursTrackId(t)))) {
+    if (
+      hasTracks &&
+      (!Array.isArray(body.tracks) ||
+        body.tracks.length === 0 ||
+        body.tracks.some((t: unknown) => !isValidKursTrackId(t)))
+    ) {
       return res.status(400).json({
         ok: false,
         error: "INVALID_TRACKS",
-        message: "tracks noto'g'ri formatda.",
+        message: "tracks kamida bitta ruxsat etilgan bo'limdan iborat bo'lishi kerak.",
       });
     }
 
@@ -1315,7 +1324,8 @@ export function createAdminRouter(
 
   // 10. Audit loglari
   router.get("/admin/audit-logs", requireAdminAuth, async (req: Request, res: Response) => {
-    const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
+    const limitRaw = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 50;
     try {
       const logs = await getAuditLogs(limit);
       return res.status(200).json({ ok: true, logs });

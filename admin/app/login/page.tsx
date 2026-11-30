@@ -32,9 +32,9 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credential }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.ok) {
-        throw new Error(data.message || "Bu hisobga ruxsat yo'q");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.message || "Bu hisobga ruxsat yo'q");
       }
       try {
         sessionStorage.removeItem(LOGOUT_SESSION_FLAG);
@@ -64,9 +64,9 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.ok) {
-        throw new Error(data.message || "Bu hisobga ruxsat yo'q");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.message || "Bu hisobga ruxsat yo'q");
       }
       router.replace("/");
     } catch (err: any) {
@@ -109,19 +109,19 @@ export default function LoginPage() {
         body: JSON.stringify(user),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data.ok) {
+      if (!res.ok || !data?.ok) {
         let msg = "Kirishda xatolik yuz berdi.";
-        if (data.error === "UNAUTHORIZED_ADMIN") {
+        if (data?.error === "UNAUTHORIZED_ADMIN") {
           msg =
             "⛔ Ushbu Telegram hisobi admin panelga kirish huquqiga ega emas. Faqat belgilangan loyiha administratori kirishi mumkin.";
-        } else if (data.error === "ADMIN_NOT_CONFIGURED") {
+        } else if (data?.error === "ADMIN_NOT_CONFIGURED") {
           msg =
             "⚠️ Serverda ADMIN_TELEGRAM_ID hali sozlanmagan. Tizim xavfsizlik talabiga binoan yopiq holatda (fail-closed).";
-        } else if (data.error === "EXPIRED_AUTH" || data.error === "INVALID_HASH") {
+        } else if (data?.error === "EXPIRED_AUTH" || data?.error === "INVALID_HASH") {
           msg = "❌ Telegram autentifikatsiyasi tekshiruvdan o'tmadi yoki eskirgan.";
-        } else if (data.message) {
+        } else if (data?.message) {
           msg = data.message;
         }
         setError(msg);

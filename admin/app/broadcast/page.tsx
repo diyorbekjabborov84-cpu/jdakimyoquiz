@@ -78,6 +78,15 @@ export default function BroadcastPage() {
     void fetchHistory();
   }, [isReady]);
 
+  useEffect(() => {
+    if (!showConfirmModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !sending) setShowConfirmModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showConfirmModal, sending]);
+
   const fetchHistory = async () => {
     try {
       setLoadingHistory(true);
@@ -88,8 +97,8 @@ export default function BroadcastPage() {
         router.push("/login");
         return;
       }
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setHistory(data.history || []);
       }
     } catch {

@@ -103,10 +103,10 @@ export default function GroupsPage() {
         return;
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (currentSeq !== searchSeqRef.current) return;
 
-      if (res.ok && data.ok) {
+      if (res.ok && data?.ok) {
         if (cursor) {
           setGroups((prev) => [...prev, ...(data.groups || [])]);
         } else {
@@ -120,7 +120,7 @@ export default function GroupsPage() {
         setHasMore(Boolean(data.hasMore));
         setError(null);
       } else {
-        setError(data.message || "Guruhlar ro'yxatini yuklashda xatolik yuz berdi.");
+        setError(data?.message || "Guruhlar ro'yxatini yuklashda xatolik yuz berdi.");
       }
     } catch (err: any) {
       if (err.name === "AbortError") return;
@@ -134,6 +134,13 @@ export default function GroupsPage() {
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      searchSeqRef.current++;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isReady) return;

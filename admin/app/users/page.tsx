@@ -72,10 +72,10 @@ export default function UsersPage() {
         return;
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (currentSeq !== searchSeqRef.current) return;
 
-      if (res.ok && data.ok) {
+      if (res.ok && data?.ok) {
         if (cursor) {
           setUsers((prev) => [...prev, ...(data.users || [])]);
         } else {
@@ -86,7 +86,7 @@ export default function UsersPage() {
         setHasMore(Boolean(data.hasMore));
         setError(null);
       } else {
-        setError(data.message || "Foydalanuvchilar ro'yxatini yuklashda xatolik yuz berdi.");
+        setError(data?.message || "Foydalanuvchilar ro'yxatini yuklashda xatolik yuz berdi.");
       }
     } catch (err: any) {
       if (err.name === "AbortError") return;
@@ -100,6 +100,13 @@ export default function UsersPage() {
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      searchSeqRef.current++;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   // Debounced search (300 ms) — faqat sessiya tasdiqlangandan keyin
   useEffect(() => {

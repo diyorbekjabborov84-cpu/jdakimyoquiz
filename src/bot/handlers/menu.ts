@@ -325,6 +325,32 @@ export function buildQuizCodesPayload(greetingPrefix = "") {
   };
 }
 
+async function ensureTrackEnabledOrRedirect(
+  ctx: Context,
+  shell: Extract<Awaited<ReturnType<typeof resolveTrackShell>>, { shell: "kurs" }>,
+  settings: Awaited<ReturnType<typeof getBotSettings>>,
+  showStatsButton: boolean
+): Promise<boolean> {
+  if (getTrackEffectiveSettings(settings, shell.trackId).enabled) {
+    return true;
+  }
+  const enabledTracks = shell.allowedTracks.filter(
+    (id) => getTrackEffectiveSettings(settings, id).enabled
+  );
+  if (enabledTracks.length > 0) {
+    await editOrReplyMenu(
+      ctx,
+      buildKursEntryPayload(shell.allowedTracks, "", settings, { showStatsButton })
+    );
+    return false;
+  }
+  await ctx.answerCallbackQuery({
+    text: `⏸ «${getKursTrackMeta(shell.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
+    show_alert: true,
+  });
+  return false;
+}
+
 export async function handleMenuCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data || "";
   if (!data.startsWith("m:")) return;
@@ -391,21 +417,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         return;
       }
 
-      if (!getTrackEffectiveSettings(settings, shell.trackId).enabled) {
-        const enabledTracks = shell.allowedTracks.filter(
-          (id) => getTrackEffectiveSettings(settings, id).enabled
-        );
-        if (enabledTracks.length > 0) {
-          const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, {
-            showStatsButton,
-          });
-          await editOrReplyMenu(ctx, payload);
-          return;
-        }
-        await ctx.answerCallbackQuery({
-          text: `⏸ «${getKursTrackMeta(shell.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
-          show_alert: true,
-        });
+      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton))) {
         return;
       }
 
@@ -503,9 +515,23 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
 
     if (data.startsWith("m:k:p:")) {
       const page = Number(data.slice("m:k:p:".length)) || 0;
+      const settings = await getBotSettings();
+      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton))) {
+        return;
+      }
+      const hasExtraCategories = trackExtraTypesCount(shell.trackId) > 0;
+      const enabledCount = shell.allowedTracks.filter(
+        (id) => getTrackEffectiveSettings(settings, id).enabled
+      ).length;
       await editOrReplyMenu(
         ctx,
-        buildKursMenuPayload(page, "", { trackId: shell.trackId, showStatsButton })
+        buildKursMenuPayload(page, "", {
+          trackId: shell.trackId,
+          tur: "dars",
+          hasBackToCategories: hasExtraCategories,
+          hasBackToTracks: !hasExtraCategories && enabledCount > 1,
+          showStatsButton,
+        })
       );
       return;
     }
@@ -556,6 +582,9 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       const darsNum = Number(data.slice("m:k:d:".length));
       const settings = await getBotSettings();
       const trackCfg = getTrackEffectiveSettings(settings, shell.trackId);
+      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton))) {
+        return;
+      }
       const payload =
         shell.trackId === "k0_ch1"
           ? buildKursConfirmPayload(darsNum, trackCfg.questionTimeSeconds)

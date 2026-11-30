@@ -17,14 +17,19 @@ process.on("unhandledRejection", (reason) => {
 
 class MockApi implements TelegramApiSender {
   public messages: string[] = [];
+  public stoppedPolls: number[] = [];
   private pollCounter = 1;
   private msgCounter = 100;
-  constructor(private prefix: string) {}
+  constructor(private prefix: string, private pollDelayMs = 0) {}
 
   async sendPoll() {
+    if (this.pollDelayMs > 0) {
+      await new Promise((r) => setTimeout(r, this.pollDelayMs));
+    }
     return { message_id: this.msgCounter++, poll: { id: `${this.prefix}_poll_${this.pollCounter++}` } };
   }
-  async stopPoll() {
+  async stopPoll(_chatId: number | string, messageId: number) {
+    this.stoppedPolls.push(messageId);
     return { ok: true };
   }
   async sendMessage(_chatId: number | string, text: string) {
@@ -142,11 +147,84 @@ async function scenarioFinishRetryGivesUp(): Promise<void> {
   console.log(`  ✅ Doimiy xatoda ${QuizManager.FINISH_RETRY_MAX_ATTEMPTS} ta qayta urinishdan so'ng to'xtadi, /stop ishlaydi`);
 }
 
+async function scenarioStopDuringInFlightSendPoll(): Promise<void> {
+  const chatId = -1007004;
+  const api = new MockApi("stoprace", 120);
+  const storage = new FlakyStorage(0);
+  const qm = new QuizManager(storage);
+
+  let sendPollEntered = false;
+  const origSendPoll = api.sendPoll.bind(api);
+  api.sendPoll = async () => {
+    sendPollEntered = true;
+    return origSendPoll();
+  };
+
+  await qm.startQuiz(chatId, makeQuiz(2), api);
+  // 1-savol sendNextQuestion ga kirishini kutamiz (sendPoll in-flight)
+  await waitFor(() => sendPollEntered, 5000, "sendPoll in-flight");
+
+  const stopped = await qm.stopQuiz(chatId, api);
+  assert.strictEqual(stopped, true, "stopQuiz true qaytarishi kerak");
+
+  // In-flight sendPoll tugashini va ortiqcha timer ishlamasligini kutamiz
+  await new Promise((r) => setTimeout(r, 350));
+  assert.strictEqual(qm.getSession(chatId), undefined, "To'xtatilgan sessiya qaytib jonlanmasligi kerak");
+  assert.strictEqual(qm.getTrackedPollCount(), 0, "In-flight sendPoll pollToSession ga qo'shilmasligi kerak");
+  assert.ok(api.stoppedPolls.length >= 1, "To'xtatilgandan keyin kech ochilgan poll yopilishi kerak");
+  console.log("  ✅ sendPoll jarayonidagi /stop poygasida zombie poll va taymer hosil bo'lmadi");
+}
+
+async function scenarioPrivateAnswerSaveRacingTimeout(): Promise<void> {
+  const chatId = 777001;
+  const api = new MockApi("prvrace");
+  class SlowAnswerSaveStorage extends FlakyStorage {
+    async saveSession(session: QuizSession): Promise<void> {
+      if (session.answeredUsers.size > 0 && session.status === "running") {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return super.saveSession(session);
+    }
+  }
+  const qm = new QuizManager(new SlowAnswerSaveStorage(0));
+  const origDelay = QuizManager.PRIVATE_EARLY_ADVANCE_DELAY_MS;
+  QuizManager.PRIVATE_EARLY_ADVANCE_DELAY_MS = 50;
+
+  try {
+    const q = makeQuiz(2);
+    q.groupOnly = false;
+    q.questions.forEach((item) => (item.timeLimitSeconds = 1));
+    await qm.startQuiz(chatId, q, api);
+    await waitFor(() => qm.getTrackedPollCount() === 1, 5000, "1-savol ochilishi");
+
+    // 1-savol vaqti (1s+1s) tugashidan sal oldin javob yuboramiz:
+    await new Promise((r) => setTimeout(r, 1920));
+    const answerPromise = qm.handlePollAnswer({
+      pollId: "prvrace_poll_1",
+      user: { id: chatId, first_name: "Talaba" },
+      optionIds: [0],
+    });
+
+    await answerPromise;
+    await waitFor(() => !qm.getSession(chatId), 10000, "poygadan keyin quiz yakunlanishi");
+    assert.strictEqual(qm.getTrackedPollCount(), 0);
+    console.log("  ✅ Shaxsiy chatda timeout va saveSession poygasi 2 marta oldinga sakramadi");
+  } finally {
+    QuizManager.PRIVATE_EARLY_ADVANCE_DELAY_MS = origDelay;
+  }
+}
+
 async function run() {
   console.log("=== Taymer xavfsizligi va xotira tozalanishi testlari ===\n");
   QuizManager.FINISH_RETRY_BASE_DELAY_MS = 50;
 
-  await Promise.all([scenarioMemoryCleanup(), scenarioFinishRetrySucceeds(), scenarioFinishRetryGivesUp()]);
+  await Promise.all([
+    scenarioMemoryCleanup(),
+    scenarioFinishRetrySucceeds(),
+    scenarioFinishRetryGivesUp(),
+    scenarioStopDuringInFlightSendPoll(),
+    scenarioPrivateAnswerSaveRacingTimeout(),
+  ]);
 
   assert.deepStrictEqual(unhandled, [], "Ushlanmagan Promise xatolari bo'lmasligi kerak");
   console.log("  ✅ Ushlanmagan Promise xatolari yo'q");

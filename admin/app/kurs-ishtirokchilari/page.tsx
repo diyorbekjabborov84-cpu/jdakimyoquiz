@@ -101,10 +101,10 @@ export default function KursIshtirokchilariPage() {
         return;
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (currentSeq !== searchSeqRef.current) return;
 
-      if (res.ok && data.ok) {
+      if (res.ok && data?.ok) {
         const list = data.items || data.ishtirokchilar || [];
         if (cursor) {
           setParticipants((prev) => [...prev, ...list]);
@@ -116,7 +116,7 @@ export default function KursIshtirokchilariPage() {
         setHasMore(Boolean(data.hasMore));
         setError(null);
       } else {
-        setError(data.message || "Ishtirokchilar ro'yxatini yuklashda xatolik yuz berdi.");
+        setError(data?.message || "Ishtirokchilar ro'yxatini yuklashda xatolik yuz berdi.");
       }
     } catch (err: any) {
       if (err.name === "AbortError") return;
@@ -130,6 +130,13 @@ export default function KursIshtirokchilariPage() {
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      searchSeqRef.current++;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isReady) return;
@@ -332,8 +339,8 @@ export default function KursIshtirokchilariPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setParticipants((prev) =>
           prev.map((p) =>
             String(p.userId) === userIdStr ? { ...p, bloklangan: nextBlocked } : p
@@ -343,7 +350,7 @@ export default function KursIshtirokchilariPage() {
           `Foydalanuvchi (${userIdStr}) ${nextBlocked ? "bloklandi" : "blokdan chiqarildi"}.`
         );
       } else {
-        setError(data.message || "Holatni o'zgartirishda xatolik yuz berdi.");
+        setError(data?.message || "Holatni o'zgartirishda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
@@ -373,13 +380,13 @@ export default function KursIshtirokchilariPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         setParticipants((prev) => prev.filter((p) => String(p.userId) !== userIdStr));
         setTotalCount((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
         setSuccessMsg(`Ishtirokchi (${userIdStr}) ro'yxatdan o'chirildi.`);
       } else {
-        setError(data.message || "Ishtirokchini o'chirishda xatolik yuz berdi.");
+        setError(data?.message || "Ishtirokchini o'chirishda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");

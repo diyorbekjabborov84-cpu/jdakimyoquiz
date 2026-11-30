@@ -160,14 +160,14 @@ export default function KursTestlariPage() {
         return;
       }
 
-      const data = await res.json();
-      if (res.ok && data.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
         await fetchAll(trackFilter, turFilter);
         setSuccessMsg(
           `Kurs kesh yangilandi (${data.lessonsCount ?? 0} ta modul, ${data.quizzesCount ?? 0} ta faol test).`
         );
       } else {
-        setError(data.message || "Kurs testlarini qayta yuklashda xatolik yuz berdi.");
+        setError(data?.message || "Kurs testlarini qayta yuklashda xatolik yuz berdi.");
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
@@ -630,7 +630,12 @@ export default function KursTestlariPage() {
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
-                <button type="button" onClick={() => setShowUploadModal(false)} className="btn btn-outline">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => setShowUploadModal(false)}
+                  className="btn btn-outline"
+                >
                   Yopish
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={uploading}>

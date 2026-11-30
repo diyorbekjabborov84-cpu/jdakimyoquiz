@@ -602,6 +602,29 @@ async function runMultiCourseTests() {
   assert.equal(ctxFallbackList.edits.length, 1);
   const fallbackMarkup = JSON.stringify(ctxFallbackList.edits[0].other?.reply_markup || {});
   assert.ok(fallbackMarkup.includes("K02_D17"), "Yo'naltirilgan menyuda ochiq k0_ch2 darsi chiqishi shart");
+
+  const ctxFallbackPage = makeCtx({
+    chatId: dualUserId,
+    chatType: "private",
+    userId: dualUserId,
+    callbackData: "m:k:p:0",
+    api,
+  });
+  await handleMenuCallback(ctxFallbackPage as any);
+  assert.equal(ctxFallbackPage.alerts.length, 0);
+  assert.ok(JSON.stringify(ctxFallbackPage.edits[0].other?.reply_markup || {}).includes("K02_D17"));
+
+  const ctxFallbackDay = makeCtx({
+    chatId: dualUserId,
+    chatType: "private",
+    userId: dualUserId,
+    callbackData: "m:k:d:1",
+    api,
+  });
+  await handleMenuCallback(ctxFallbackDay as any);
+  assert.equal(ctxFallbackDay.alerts.length, 0);
+  assert.ok(JSON.stringify(ctxFallbackDay.edits[0].other?.reply_markup || {}).includes("K02_D17"));
+
   await reqApi("PATCH", "/api/admin/settings", {
     tracks: { k0_ch1: { enabled: true } },
   });
