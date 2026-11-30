@@ -37,6 +37,7 @@ export async function handleHelp(ctx: Context): Promise<void> {
         `📖 <b>Qo'llanma (${courseLabel}):</b>\n\n` +
           `<b>Asosiy buyruqlar:</b>\n` +
           `/start yoki /quiz — Kurs darslari bo‘yicha testlar menyusi\n` +
+          `/natijalar — Shaxsiy va guruh natijalaringiz statistikasi\n` +
           `/resume — To'xtagan (pauzadagi) testni davom ettirish\n` +
           `/stop — Faol testni to'xtatish\n` +
           `/help — Ushbu yordam oynasini ko'rsatish\n\n` +

@@ -10,6 +10,7 @@ import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
 import { getBotSettings } from "../../settings/botSettings.js";
 import { startQuizById } from "./quiz.js";
 import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
+import { handleMyStatsCommand } from "./stats.js";
 
 /**
  * /start buyrug'i uchun handler (qobiq tizimi va chuqur havolalarni qo'llaydi)
@@ -55,6 +56,10 @@ export async function handleStart(ctx: Context): Promise<void> {
   const payload = rawMatch || (textParts.length > 1 ? textParts[1] : "");
 
   if (payload) {
+    if (/^(?:quiz_|start_)?(?:natijalar|natijalarim|stats|stat|progress)$/i.test(payload)) {
+      await handleMyStatsCommand(ctx);
+      return;
+    }
     const quizId = payload.replace(/^(quiz_|start_)/i, "");
     await startQuizById(ctx, quizId);
     return;
@@ -73,7 +78,9 @@ export async function handleStart(ctx: Context): Promise<void> {
         : shell.trackId === "k0_ch1"
         ? `🧪 <b>JDA Kimyo Quiz Boti («Kimyo 0 dan» kursi) faol!</b>`
         : `🧪 <b>JDA Kimyo Quiz Boti («${escapeHtml(trackMeta.title)}») faol!</b>`;
-    const menu = buildKursEntryPayload(shell.allowedTracks, greeting, settings);
+    const menu = buildKursEntryPayload(shell.allowedTracks, greeting, settings, {
+      showStatsButton: shell.context === "private",
+    });
     await ctx.reply(menu.text, {
       parse_mode: "HTML",
       reply_markup: menu.reply_markup,

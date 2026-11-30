@@ -20,13 +20,17 @@ import {
 } from "../../shell/shell.js";
 import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
 import { startQuizById } from "./quiz.js";
+import {
+  editOrReplyMenu,
+  MenuMessagePayload,
+  shouldPreservePreviousMessage,
+} from "./menuUtils.js";
+import { handleStatsCallback } from "./stats.js";
 
-export interface MenuMessagePayload {
-  text: string;
-  reply_markup: {
-    inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
-  };
-}
+export type { MenuMessagePayload };
+export { editOrReplyMenu };
+
+export const STATS_BUTTON = { text: "📊 Mening natijalarim", callback_data: "m:s:home" };
 
 const PAGE_SIZE = 8;
 
@@ -50,7 +54,8 @@ function trackExtraTypesCount(trackId: KursTrackId): number {
 
 export function buildKursTracksHomePayload(
   allowedTracks: KursTrackId[],
-  greetingPrefix = ""
+  greetingPrefix = "",
+  options?: { showStatsButton?: boolean }
 ): MenuMessagePayload {
   const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
 
@@ -66,6 +71,9 @@ export function buildKursTracksHomePayload(
       },
     ]);
   }
+  if (options?.showStatsButton) {
+    keyboard.push([STATS_BUTTON]);
+  }
 
   const bodyText =
     `📚 <b>Sizning kurslaringiz</b>\n\n` +
@@ -80,7 +88,8 @@ export function buildKursTracksHomePayload(
 export function buildKursTrackCategoriesPayload(
   trackId: KursTrackId,
   greetingPrefix = "",
-  hasBackToTracks = false
+  hasBackToTracks = false,
+  options?: { showStatsButton?: boolean }
 ): MenuMessagePayload {
   const meta = getKursTrackMeta(trackId);
   const darsCount = getActiveKursLessons({ trackId, tur: "dars" }).length;
@@ -116,9 +125,13 @@ export function buildKursTrackCategoriesPayload(
   if (hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
   }
+  if (options?.showStatsButton) {
+    keyboard.push([STATS_BUTTON]);
+  }
 
+  const totalCategoryItems = darsCount + masalaCount + nazoratCount;
   const bodyText =
-    keyboard.length === 0
+    totalCategoryItems === 0
       ? `📚 <b>«${meta.title}» — testlar</b>\n\nHozircha testlar yuklanmagan.`
       : `📚 <b>«${meta.title}»</b>\n\nTest turini tanlang:`;
 
@@ -136,6 +149,7 @@ export function buildKursMenuPayload(
     tur?: KursContentType;
     hasBackToCategories?: boolean;
     hasBackToTracks?: boolean;
+    showStatsButton?: boolean;
   }
 ): MenuMessagePayload {
   const trackId = options?.trackId ?? "k0_ch1";
@@ -191,6 +205,9 @@ export function buildKursMenuPayload(
   } else if (options?.hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
   }
+  if (options?.showStatsButton) {
+    keyboard.push([STATS_BUTTON]);
+  }
 
   const meta = getKursTrackMeta(trackId);
   const turInfo = TUR_LABELS[tur];
@@ -213,7 +230,8 @@ export function buildKursMenuPayload(
 export function buildKursEntryPayload(
   allowedTracks: KursTrackId[],
   greetingPrefix = "",
-  settings?: Awaited<ReturnType<typeof getBotSettings>>
+  settings?: Awaited<ReturnType<typeof getBotSettings>>,
+  options?: { showStatsButton?: boolean }
 ): MenuMessagePayload {
   const safeTracks: KursTrackId[] = allowedTracks.length > 0 ? allowedTracks : ["k0_ch1"];
   const enabledTracks = settings
@@ -231,15 +249,19 @@ export function buildKursEntryPayload(
   }
 
   if (enabledTracks.length > 1) {
-    return buildKursTracksHomePayload(enabledTracks, greetingPrefix);
+    return buildKursTracksHomePayload(enabledTracks, greetingPrefix, options);
   }
 
   const onlyTrack = enabledTracks[0];
   if (trackExtraTypesCount(onlyTrack) > 0) {
-    return buildKursTrackCategoriesPayload(onlyTrack, greetingPrefix, false);
+    return buildKursTrackCategoriesPayload(onlyTrack, greetingPrefix, false, options);
   }
 
-  return buildKursMenuPayload(0, greetingPrefix, { trackId: onlyTrack, tur: "dars" });
+  return buildKursMenuPayload(0, greetingPrefix, {
+    trackId: onlyTrack,
+    tur: "dars",
+    showStatsButton: options?.showStatsButton,
+  });
 }
 
 export function buildKursItemConfirmPayload(
@@ -303,55 +325,22 @@ export function buildQuizCodesPayload(greetingPrefix = "") {
   };
 }
 
-async function editOrReplyMenu(
-  ctx: Context,
-  payload: MenuMessagePayload | ReturnType<typeof buildQuizCodesPayload>
-): Promise<void> {
-  if (typeof (ctx as any).editMessageText === "function") {
-    try {
-      await ctx.editMessageText(payload.text, {
-        parse_mode: "HTML",
-        reply_markup: payload.reply_markup,
-      });
-      await ctx.answerCallbackQuery().catch(() => {});
-      return;
-    } catch (err: any) {
-      const desc = String(err?.description || err?.message || "");
-      if (desc.includes("message is not modified")) {
-        await ctx.answerCallbackQuery().catch(() => {});
-        return;
-      }
-      // Fallback to reply if editMessageText is not supported in mock or message cannot be edited
-    }
-  }
-
-  await ctx.answerCallbackQuery().catch(() => {});
-  await ctx.reply(payload.text, {
-    parse_mode: "HTML",
-    reply_markup: payload.reply_markup,
-  });
-}
-
-function shouldPreservePreviousMessage(ctx: Context, data: string): boolean {
-  if (data.endsWith(":new")) return true;
-  const cbMsg = ctx.callbackQuery?.message as any;
-  const msgText = String(cbMsg?.text || cbMsg?.caption || "");
-  return (
-    msgText.includes("yakunlandi!") ||
-    msgText.includes("boshlandi!") ||
-    msgText.includes("guruhga qo‘shildi!")
-  );
-}
-
 export async function handleMenuCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data || "";
   if (!data.startsWith("m:")) return;
+
+  if (data.startsWith("m:s:")) {
+    await handleStatsCallback(ctx);
+    return;
+  }
 
   const chatId = ctx.chat?.id;
   if (!chatId) {
     await ctx.answerCallbackQuery().catch(() => {});
     return;
   }
+
+  const showStatsButton = ctx.chat?.type === "private";
 
   // Har callback kelganda qobiqni qayta tekshiramiz!
   const shell = await resolveTrackShell(ctx);
@@ -376,7 +365,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
 
     if (data === "m:k:home" || data === "m:k:home:new") {
       const settings = await getBotSettings();
-      const payload = buildKursEntryPayload(shell.allowedTracks, "", settings);
+      const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, { showStatsButton });
       if (shouldPreservePreviousMessage(ctx, data)) {
         await ctx.answerCallbackQuery().catch(() => {});
         await ctx.reply(payload.text, {
@@ -393,7 +382,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       const settings = await getBotSettings();
       const preserveMessage = shouldPreservePreviousMessage(ctx, data);
       if (preserveMessage) {
-        const payload = buildKursEntryPayload(shell.allowedTracks, "", settings);
+        const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, { showStatsButton });
         await ctx.answerCallbackQuery().catch(() => {});
         await ctx.reply(payload.text, {
           parse_mode: "HTML",
@@ -420,6 +409,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         tur: "dars",
         hasBackToCategories: hasExtraCategories,
         hasBackToTracks: !hasExtraCategories && enabledCount > 1,
+        showStatsButton,
       });
       await editOrReplyMenu(ctx, payload);
       return;
@@ -449,11 +439,12 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       const hasBackToTracks = enabledCount > 1;
       const payload =
         trackExtraTypesCount(trackIdRaw) > 0
-          ? buildKursTrackCategoriesPayload(trackIdRaw, "", hasBackToTracks)
+          ? buildKursTrackCategoriesPayload(trackIdRaw, "", hasBackToTracks, { showStatsButton })
           : buildKursMenuPayload(0, "", {
               trackId: trackIdRaw,
               tur: "dars",
               hasBackToTracks,
+              showStatsButton,
             });
       await editOrReplyMenu(ctx, payload);
       return;
@@ -494,6 +485,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         tur: turRaw,
         hasBackToCategories: hasExtraCategories,
         hasBackToTracks: !hasExtraCategories && enabledCount > 1,
+        showStatsButton,
       });
       await editOrReplyMenu(ctx, payload);
       return;
@@ -501,7 +493,10 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
 
     if (data.startsWith("m:k:p:")) {
       const page = Number(data.slice("m:k:p:".length)) || 0;
-      await editOrReplyMenu(ctx, buildKursMenuPayload(page, "", { trackId: shell.trackId }));
+      await editOrReplyMenu(
+        ctx,
+        buildKursMenuPayload(page, "", { trackId: shell.trackId, showStatsButton })
+      );
       return;
     }
 

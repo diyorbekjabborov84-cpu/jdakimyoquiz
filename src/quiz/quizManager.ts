@@ -1183,24 +1183,33 @@ export class QuizManager {
 
       // Yakuniy xabar ostidagi tugmalar (faqat oxirgi bo'lakka biriktiriladi)
       const isKursQuiz = isKursQuizId(session.quiz.id);
-      const replyMarkup = {
-        inline_keyboard: [
-          [
-            isKursQuiz
-              ? {
-                  text: "📚 Darslar ro‘yxati",
-                  callback_data: "m:k:list:new",
-                }
-              : {
-                  text: "📢 Test kodlari",
-                  url: "https://t.me/jdaquizkod",
-                },
-            {
-              text: "🔄 Qayta yechish",
-              callback_data: `restart_quiz_${session.quiz.id}`,
-            },
-          ],
+      const inlineKeyboard: Array<Array<Record<string, any>>> = [
+        [
+          isKursQuiz
+            ? {
+                text: "📚 Darslar ro‘yxati",
+                callback_data: "m:k:list:new",
+              }
+            : {
+                text: "📢 Test kodlari",
+                url: "https://t.me/jdaquizkod",
+              },
+          {
+            text: "🔄 Qayta yechish",
+            callback_data: `restart_quiz_${session.quiz.id}`,
+          },
         ],
+      ];
+      if (isKursQuiz && chatId > 0) {
+        inlineKeyboard.push([
+          {
+            text: "📊 Mening natijalarim",
+            callback_data: "m:s:home:new",
+          },
+        ]);
+      }
+      const replyMarkup = {
+        inline_keyboard: inlineKeyboard,
       };
 
       try {

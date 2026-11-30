@@ -47,7 +47,9 @@ export async function handleQuizCommand(ctx: Context): Promise<void> {
 
   if (shell.shell === "kurs") {
     const settings = await getBotSettings();
-    const menu = buildKursEntryPayload(shell.allowedTracks, "", settings);
+    const menu = buildKursEntryPayload(shell.allowedTracks, "", settings, {
+      showStatsButton: shell.context === "private",
+    });
     await ctx.reply(menu.text, {
       parse_mode: "HTML",
       reply_markup: menu.reply_markup,

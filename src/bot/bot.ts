@@ -12,6 +12,7 @@ import {
   handleResumeCommand,
 } from "./handlers/quiz.js";
 import { handleMenuCallback } from "./handlers/menu.js";
+import { handleMyStatsCommand } from "./handlers/stats.js";
 import { handleInlineQuery } from "./handlers/inlineQuery.js";
 import { handlePollAnswer } from "./handlers/pollAnswer.js";
 import { handleMyChatMember, handleNewChatMembers } from "./handlers/groupWelcome.js";
@@ -43,6 +44,7 @@ export function createBot(token: string): Bot {
 
   bot.command("start", cleanGroupCommand(handleStart));
   bot.command("help", cleanGroupCommand(handleHelp));
+  bot.command(["natijalar", "natijalarim", "stat", "stats"], cleanGroupCommand(handleMyStatsCommand));
   bot.command("resume", cleanGroupCommand(handleResumeCommand));
   bot.hears(/^\/(?:quiz|start)_([a-zA-Z0-9_]+)(?:@\w+)?(?:\s.*)?$/i, cleanGroupCommand(handleQuizByIdCommand));
   bot.command("quiz", cleanGroupCommand(handleQuizCommand));
@@ -58,8 +60,8 @@ export function createBot(token: string): Bot {
   // Aqlli pauzadan davom ettirish («▶️ Qolgan joyidan davom ettirish» callback query)
   bot.callbackQuery(/^resume_quiz(?:_|$)/, handleResumeQuizCallback);
 
-  // Inline menyu (m:k:... va m:a:...) callback querylari
-  bot.callbackQuery(/^m:(?:k|a):/, handleMenuCallback);
+  // Inline menyu (m:k:..., m:a:... va m:s:...) callback querylari
+  bot.callbackQuery(/^m:(?:k|a|s):/, handleMenuCallback);
 
   // Inline query (@jdakimyoquizbot ...) kartochkalari
   bot.on("inline_query", handleInlineQuery);
