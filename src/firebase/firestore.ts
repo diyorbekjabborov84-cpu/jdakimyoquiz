@@ -17,6 +17,7 @@ export const FIRESTORE_COLLECTIONS = {
   SETTINGS: "bot_settings",
   KURS_PARTICIPANTS: "kurs_ishtirokchilari",
   KURS_LESSONS: "kurs_darslar",
+  KURS_PROGRESS: "kurs_progress",
 } as const;
 
 /**

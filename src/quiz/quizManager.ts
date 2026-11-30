@@ -4,6 +4,10 @@ import { ISessionStorage, defaultSessionStorage, FirestoreSessionStorage, Sessio
 import { getDatabasePool } from "../database/db.js";
 import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js";
 import { isKursQuizId, parseKursQuizId } from "../kurs/kursCatalog.js";
+import {
+  recordSessionProgressToFirestore,
+  resolveQuizResultMeta,
+} from "../kurs/progressService.js";
 
 export function escapeHtml(text: string): string {
   return text
@@ -918,6 +922,9 @@ export class QuizManager {
     }
     if (firestore) {
       const resultsCol = this.resultsCollectionName || FIRESTORE_COLLECTIONS.RESULTS;
+      const meta = resolveQuizResultMeta(session);
+      const totalQuestions = session.quiz.questions.length;
+      const nowIso = new Date().toISOString();
       const BATCH_SIZE = 400; // Firestore limit 500 dan xavfsiz pastda bo'laklash
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
@@ -928,25 +935,46 @@ export class QuizManager {
               // session_id + user_id orqali idempotent yagona hujjat IDsi:
               const docId = `${session.sessionId}_${p.userId}`;
               const docRef = firestore.collection(resultsCol).doc(docId);
+              const percentage =
+                totalQuestions > 0 ? Math.round((p.score / totalQuestions) * 100) : 0;
+              const passed = percentage >= meta.passThresholdPercent;
               batch.set(
                 docRef,
                 {
                   sessionId: session.sessionId,
                   quizId: session.quiz.id,
+                  quizTitle: meta.quizTitle,
                   chatId: session.chatId,
+                  scope: meta.scope,
+                  trackId: meta.trackId,
+                  tur: meta.tur,
+                  darsNumber: meta.darsNumber,
                   userId: p.userId,
                   firstName: p.firstName,
                   username: p.username || null,
                   score: p.score,
-                  totalQuestions: session.quiz.questions.length,
+                  totalQuestions,
+                  percentage,
+                  passed,
                   totalTimeMs: p.totalTimeMs,
                   answersCount: p.answersCount,
-                  createdAt: new Date().toISOString(),
+                  createdAt: nowIso,
                 },
                 { merge: true }
               );
             }
             await batch.commit();
+          }
+
+          if (resultsCol === FIRESTORE_COLLECTIONS.RESULTS) {
+            try {
+              await recordSessionProgressToFirestore(firestore, session, leaderboard, nowIso);
+            } catch (progressErr) {
+              console.warn(
+                "[QuizManager] kurs_progress yangilashda xatolik (asosiy natija saqlangan):",
+                progressErr
+              );
+            }
           }
           return; // Barcha bo'laklar muvaffaqiyatli saqlandi!
         } catch (err) {

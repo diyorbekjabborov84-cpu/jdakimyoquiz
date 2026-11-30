@@ -36,6 +36,7 @@ const allTestFiles = [
   "kurs-text-clean.test.ts",
   "private-early-advance.test.ts",
   "multi-course.test.ts",
+  "results-analytics.test.ts",
 ];
 const requested = process.argv.slice(2);
 const testFiles = requested.length ? requested : allTestFiles;

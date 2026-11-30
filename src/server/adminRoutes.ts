@@ -48,6 +48,13 @@ import {
   reloadKursDarslar,
 } from "../kurs/kursRepository.js";
 import { uploadKursBankToFirestore } from "../kurs/yuklaScript.js";
+import {
+  buildKursResultsCsvExport,
+  getCourseAnalyticsSummary,
+  getStudentProgressReport,
+  ResultScope,
+  ResultTrackId,
+} from "../kurs/progressService.js";
 
 /**
  * Render kabi reverse proxy ortida mijozning haqiqiy IP manzilini xavfsiz olish:
@@ -540,14 +547,88 @@ export function createAdminRouter(
     }
   });
 
-  // 7. O'tkazilgan quizlar natijalari ro'yxati
+  const parseResultScopeQuery = (
+    raw: unknown
+  ): { ok: true; value: ResultScope | "all" } | { ok: false; error: string; message: string } => {
+    if (typeof raw !== "string" || !raw.trim()) {
+      return { ok: true, value: "all" };
+    }
+    const s = raw.trim();
+    if (s !== "all" && s !== "private" && s !== "group") {
+      return {
+        ok: false,
+        error: "INVALID_SCOPE",
+        message: "scope faqat all, private yoki group bo'lishi mumkin.",
+      };
+    }
+    return { ok: true, value: s };
+  };
+
+  const parseTrackFilterQuery = <AllowAsosiy extends boolean>(
+    raw: unknown,
+    allowAsosiy: AllowAsosiy
+  ):
+    | { ok: true; value: (AllowAsosiy extends true ? ResultTrackId : KursTrackId) | "all" }
+    | { ok: false; error: string; message: string } => {
+    if (typeof raw !== "string" || !raw.trim()) {
+      return { ok: true, value: "all" };
+    }
+    const t = raw.trim();
+    if (t === "all" || isValidKursTrackId(t) || (allowAsosiy && t === "asosiy")) {
+      return { ok: true, value: t as any };
+    }
+    return {
+      ok: false,
+      error: "INVALID_TRACK_ID",
+      message: allowAsosiy
+        ? "trackId noto'g'ri qiymatda."
+        : "trackId faqat all, k0_ch1, k0_ch2 yoki org_0 bo'lishi mumkin.",
+    };
+  };
+
+  // 7. O'tkazilgan quizlar natijalari ro'yxati (shaxsiy/guruh va kurs bo'limi filtrlari bilan)
   router.get("/admin/results", requireAdminAuth, async (req: Request, res: Response) => {
-    const quizId = typeof req.query.quizId === "string" ? req.query.quizId : undefined;
-    const chatId = typeof req.query.chatId === "string" ? parseInt(req.query.chatId, 10) : undefined;
-    const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
+    const quizId = typeof req.query.quizId === "string" && req.query.quizId.trim()
+      ? req.query.quizId.trim()
+      : undefined;
+    const chatIdRaw = typeof req.query.chatId === "string" && req.query.chatId.trim()
+      ? parseInt(req.query.chatId, 10)
+      : undefined;
+    const chatId = chatIdRaw !== undefined && Number.isFinite(chatIdRaw) ? chatIdRaw : undefined;
+    const limitRaw = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 50;
+
+    const scopeParsed = parseResultScopeQuery(req.query.scope);
+    if (!scopeParsed.ok) {
+      return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
+    }
+    const trackParsed = parseTrackFilterQuery(req.query.trackId, true);
+    if (!trackParsed.ok) {
+      return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
+    }
+
+    let userId: number | undefined;
+    if (typeof req.query.userId === "string" && req.query.userId.trim()) {
+      const parsedUserId = Number(req.query.userId.trim());
+      if (!Number.isInteger(parsedUserId) || parsedUserId <= 0) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_USER_ID",
+          message: "userId musbat butun son bo'lishi kerak.",
+        });
+      }
+      userId = parsedUserId;
+    }
 
     try {
-      const data = await getQuizResultsList({ quizId, chatId, limit });
+      const data = await getQuizResultsList({
+        quizId,
+        chatId,
+        userId,
+        scope: scopeParsed.value,
+        trackId: trackParsed.value,
+        limit,
+      });
       return res.status(200).json({ ok: true, ...data });
     } catch (err: any) {
       return res.status(500).json({
@@ -1055,6 +1136,161 @@ export function createAdminRouter(
         ok: false,
         error: "KURS_RELOAD_FAILED",
         message: err?.message || "Kurs darslarini qayta yuklashda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 9.3. Talaba progress hisoboti, kurs analitikasi, passiv o'quvchilar va CSV eksport
+  router.get(
+    "/admin/kurs/ishtirokchilar/:userId/natijalar",
+    requireAdminAuth,
+    async (req: Request, res: Response) => {
+      const userId = Number(req.params.userId);
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_USER_ID",
+          message: "userId musbat butun son bo'lishi kerak.",
+        });
+      }
+
+      const scopeParsed = parseResultScopeQuery(req.query.scope);
+      if (!scopeParsed.ok) {
+        return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
+      }
+      const trackParsed = parseTrackFilterQuery(req.query.trackId, true);
+      if (!trackParsed.ok) {
+        return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
+      }
+
+      const attemptsLimitRaw =
+        typeof req.query.attemptsLimit === "string" ? parseInt(req.query.attemptsLimit, 10) : 50;
+      const attemptsLimit =
+        Number.isFinite(attemptsLimitRaw) && attemptsLimitRaw > 0
+          ? Math.min(attemptsLimitRaw, 200)
+          : 50;
+
+      try {
+        const report = await getStudentProgressReport(userId, {
+          scope: scopeParsed.value,
+          trackId: trackParsed.value,
+          attemptsLimit,
+        });
+        return res.status(200).json({ ok: true, ...report });
+      } catch (err: any) {
+        return res.status(500).json({
+          ok: false,
+          error: "STUDENT_PROGRESS_FETCH_FAILED",
+          message: err?.message || "Talaba natijalarini olishda xatolik yuz berdi.",
+        });
+      }
+    }
+  );
+
+  router.get("/admin/kurs/analitika", requireAdminAuth, async (req: Request, res: Response) => {
+    const trackParsed = parseTrackFilterQuery(req.query.trackId, false);
+    if (!trackParsed.ok) {
+      return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
+    }
+    const scopeParsed = parseResultScopeQuery(req.query.scope);
+    if (!scopeParsed.ok) {
+      return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
+    }
+
+    const daysRaw = typeof req.query.days === "string" ? parseInt(req.query.days, 10) : undefined;
+    const days = daysRaw !== undefined && Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : undefined;
+    const passiveRaw =
+      typeof req.query.passiveDays === "string" ? parseInt(req.query.passiveDays, 10) : undefined;
+    const passiveDays =
+      passiveRaw !== undefined && Number.isFinite(passiveRaw) && passiveRaw > 0 ? passiveRaw : undefined;
+
+    try {
+      const summary = await getCourseAnalyticsSummary({
+        trackId: trackParsed.value,
+        scope: scopeParsed.value,
+        days,
+        passiveDays,
+      });
+      return res.status(200).json({ ok: true, ...summary });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "KURS_ANALYTICS_FAILED",
+        message: err?.message || "Kurs analitikasini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  router.get("/admin/kurs/passiv", requireAdminAuth, async (req: Request, res: Response) => {
+    const trackParsed = parseTrackFilterQuery(req.query.trackId, false);
+    if (!trackParsed.ok) {
+      return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
+    }
+
+    const daysQuery = req.query.days ?? req.query.passiveDays;
+    const daysRaw = typeof daysQuery === "string" ? parseInt(daysQuery, 10) : undefined;
+    const passiveDays =
+      daysRaw !== undefined && Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : undefined;
+
+    try {
+      const summary = await getCourseAnalyticsSummary({
+        trackId: trackParsed.value,
+        passiveDays,
+      });
+      return res.status(200).json({
+        ok: true,
+        trackId: summary.trackId,
+        passiveDays: summary.passiveDays,
+        count: summary.passiveParticipants.length,
+        items: summary.passiveParticipants,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "KURS_PASSIVE_FETCH_FAILED",
+        message: err?.message || "Passiv ishtirokchilarni olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  router.get("/admin/kurs/eksport", requireAdminAuth, async (req: Request, res: Response) => {
+    const trackParsed = parseTrackFilterQuery(req.query.trackId, false);
+    if (!trackParsed.ok) {
+      return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
+    }
+    const scopeParsed = parseResultScopeQuery(req.query.scope);
+    if (!scopeParsed.ok) {
+      return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
+    }
+
+    let exportType: "summary" | "attempts" = "summary";
+    if (typeof req.query.type === "string" && req.query.type.trim()) {
+      const rawType = req.query.type.trim();
+      if (rawType !== "summary" && rawType !== "attempts") {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_EXPORT_TYPE",
+          message: "type faqat summary yoki attempts bo'lishi mumkin.",
+        });
+      }
+      exportType = rawType;
+    }
+
+    try {
+      const csv = await buildKursResultsCsvExport({
+        trackId: trackParsed.value,
+        scope: scopeParsed.value,
+        type: exportType,
+      });
+      const filename = `kurs-natijalar-${trackParsed.value}-${scopeParsed.value}-${exportType}.csv`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.status(200).send(csv);
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "KURS_EXPORT_FAILED",
+        message: err?.message || "CSV eksport qilishda xatolik yuz berdi.",
       });
     }
   });
