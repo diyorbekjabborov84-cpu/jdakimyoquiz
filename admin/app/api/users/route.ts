@@ -10,12 +10,14 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q") || "";
+  const vipOnly = searchParams.get("vipOnly");
   const limit = searchParams.get("limit") || "50";
   const cursor = searchParams.get("cursor");
 
   try {
     const renderUrl = getRenderApiUrl();
     const params = new URLSearchParams({ q, limit });
+    if (vipOnly === "true" || vipOnly === "1") params.set("vipOnly", "true");
     if (cursor) params.set("cursor", cursor);
     const queryStr = params.toString();
     const response = await fetch(`${renderUrl}/api/admin/users?${queryStr}`, {

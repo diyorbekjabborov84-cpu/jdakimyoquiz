@@ -32,7 +32,12 @@ export type ShellResolution =
     };
 
 export type TrackShellResolution =
-  | { shell: "asosiy" }
+  | {
+      shell: "asosiy";
+      context?: "group" | "private";
+      hasPublicPrivateAccess?: boolean;
+      publicPrivateExpiresAt?: string | null;
+    }
   | {
       shell: "kurs";
       context: "group" | "private";
@@ -41,11 +46,21 @@ export type TrackShellResolution =
       allowedQuizIdsByTrack?: TrackAccessRestrictions;
       cohortLabel?: string | null;
       memberGroupChatIds?: number[];
+      hasPublicPrivateAccess?: boolean;
+      publicPrivateExpiresAt?: string | null;
     }
   | {
       shell: "yopiq";
       reason: "group_disabled" | "not_participant" | "blocked" | "check_error";
     };
+
+export interface PublicPrivateAccessInfo {
+  enabled: boolean;
+  expiresAt: string | null;
+  expired: boolean;
+  grantedAt: string | null;
+  grantedBy: string | null;
+}
 
 export interface KursParticipantRecord {
   userId: number;
@@ -129,6 +144,8 @@ const loggedDeadKursGroups = new Set<number>();
 // Lokal/test muhiti uchun xotiradagi zaxira
 const memoryGroupConfigs = new Map<number, GroupAccessConfig>();
 const memoryParticipants = new Map<number, KursParticipantRecord>();
+const memoryPublicPrivateAccess = new Map<number, PublicPrivateAccessInfo>();
+const publicPrivateCache = new Map<number, { info: PublicPrivateAccessInfo; expiresAtMs: number }>();
 
 const KURS_GROUP_MODES: readonly GroupShellMode[] = [
   "kurs",
@@ -154,18 +171,22 @@ export function invalidateGroupModeCache(chatId?: number): void {
 export function invalidateParticipantCache(userId?: number): void {
   if (userId !== undefined) {
     participantCache.delete(userId);
+    publicPrivateCache.delete(userId);
   } else {
     participantCache.clear();
+    publicPrivateCache.clear();
   }
 }
 
 export function resetShellStateForTest(): void {
   groupModeCache.clear();
   participantCache.clear();
+  publicPrivateCache.clear();
   disabledNoticeSentGroups.clear();
   loggedDeadKursGroups.clear();
   memoryGroupConfigs.clear();
   memoryParticipants.clear();
+  memoryPublicPrivateAccess.clear();
 }
 
 export async function getGroupAccessConfig(chatId: number): Promise<GroupAccessConfig> {
@@ -862,6 +883,153 @@ export async function canUserAccessKursInInlineQuery(
  * - Guruhda: guruhning mode qiymatiga qarab ("asosiy" | "kurs*" | "ochiq_emas")
  * - Shaxsiy chatda: foydalanuvchining ruxsati bor kurs track'lariga qarab
  */
+function parsePublicPrivateDoc(d: Record<string, any> | undefined): PublicPrivateAccessInfo {
+  if (!d || d.publicPrivateAccess !== true) {
+    return {
+      enabled: false,
+      expiresAt: null,
+      expired: false,
+      grantedAt: null,
+      grantedBy: null,
+    };
+  }
+  const rawExpires =
+    typeof d.publicPrivateExpiresAt === "string" && d.publicPrivateExpiresAt.trim()
+      ? d.publicPrivateExpiresAt.trim()
+      : null;
+  const expiresMs = rawExpires ? Date.parse(rawExpires) : NaN;
+  const expired = Boolean(rawExpires && Number.isFinite(expiresMs) && expiresMs <= Date.now());
+  return {
+    enabled: !expired,
+    expiresAt: rawExpires,
+    expired,
+    grantedAt: typeof d.publicPrivateGrantedAt === "string" ? d.publicPrivateGrantedAt : null,
+    grantedBy: typeof d.publicPrivateGrantedBy === "string" ? d.publicPrivateGrantedBy : null,
+  };
+}
+
+export async function getPublicPrivateAccess(userId: number): Promise<PublicPrivateAccessInfo> {
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return { enabled: false, expiresAt: null, expired: false, grantedAt: null, grantedBy: null };
+  }
+  const now = Date.now();
+  const cached = publicPrivateCache.get(userId);
+  if (cached && now < cached.expiresAtMs) {
+    const info = cached.info;
+    if (info.enabled && info.expiresAt) {
+      const expMs = Date.parse(info.expiresAt);
+      if (Number.isFinite(expMs) && expMs <= now) {
+        const expiredInfo: PublicPrivateAccessInfo = { ...info, enabled: false, expired: true };
+        publicPrivateCache.set(userId, { info: expiredInfo, expiresAtMs: now + 60_000 });
+        return { ...expiredInfo };
+      }
+    }
+    return { ...info };
+  }
+
+  const db = getFirestoreDb();
+  let info: PublicPrivateAccessInfo;
+  if (!db) {
+    const mem = memoryPublicPrivateAccess.get(userId);
+    if (!mem) {
+      info = { enabled: false, expiresAt: null, expired: false, grantedAt: null, grantedBy: null };
+    } else {
+      const expMs = mem.expiresAt ? Date.parse(mem.expiresAt) : NaN;
+      const expired = Boolean(mem.enabled && mem.expiresAt && Number.isFinite(expMs) && expMs <= now);
+      info = expired ? { ...mem, enabled: false, expired: true } : { ...mem };
+    }
+  } else {
+    try {
+      const docSnap = await db.collection(FIRESTORE_COLLECTIONS.USERS).doc(String(userId)).get();
+      info = parsePublicPrivateDoc(docSnap.exists ? docSnap.data() || {} : undefined);
+    } catch (err) {
+      console.error(`[Shell] publicPrivateAccess o'qishda xatolik (userId: ${userId}):`, err);
+      return { enabled: false, expiresAt: null, expired: false, grantedAt: null, grantedBy: null };
+    }
+  }
+
+  publicPrivateCache.set(userId, { info, expiresAtMs: now + 5 * 60_000 });
+  return { ...info };
+}
+
+export async function setPublicPrivateAccess(
+  userId: number,
+  patch: {
+    enabled: boolean;
+    durationDays?: number | null;
+    firstName?: string;
+    grantedBy?: string;
+  }
+): Promise<PublicPrivateAccessInfo & { userId: number }> {
+  const numId = Number(userId);
+  if (!Number.isInteger(numId) || numId <= 0) {
+    throw new Error("userId musbat butun son bo'lishi shart.");
+  }
+
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const enabled = Boolean(patch.enabled);
+
+  let expiresAt: string | null = null;
+  if (enabled && patch.durationDays !== undefined && patch.durationDays !== null) {
+    const days = Number(patch.durationDays);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      throw new Error("durationDays 1 dan 3650 kungacha butun son yoki null bo'lishi kerak.");
+    }
+    expiresAt = new Date(now + days * 86_400_000).toISOString();
+  }
+
+  const info: PublicPrivateAccessInfo = {
+    enabled,
+    expiresAt,
+    expired: false,
+    grantedAt: enabled ? nowIso : null,
+    grantedBy: enabled ? patch.grantedBy || "admin" : null,
+  };
+
+  const db = getFirestoreDb();
+  if (db) {
+    const docRef = db.collection(FIRESTORE_COLLECTIONS.USERS).doc(String(numId));
+    const snap = await docRef.get();
+    const existing = snap.exists ? snap.data() || {} : null;
+    const cleanName = typeof patch.firstName === "string" ? patch.firstName.trim().slice(0, 120) : "";
+
+    const payload: Record<string, any> = {
+      userId: numId,
+      publicPrivateAccess: enabled,
+      publicPrivateExpiresAt: expiresAt,
+      publicPrivateGrantedAt: info.grantedAt,
+      publicPrivateGrantedBy: info.grantedBy,
+      updatedAt: nowIso,
+    };
+
+    if (!existing) {
+      const displayName = cleanName || `Foydalanuvchi ${numId}`;
+      payload.firstName = displayName;
+      payload.nameLower = displayName.toLowerCase();
+      payload.lastName = null;
+      payload.username = null;
+      payload.usernameLower = "";
+      payload.privateChatActive = false;
+      payload.lastActivity = nowIso;
+      payload.createdAt = nowIso;
+      payload.eventTimestamp = now;
+      await docRef.set(payload);
+    } else {
+      if (cleanName && (!existing.firstName || existing.firstName.startsWith("Foydalanuvchi"))) {
+        payload.firstName = cleanName;
+        payload.nameLower = cleanName.toLowerCase();
+      }
+      await docRef.set(payload, { merge: true });
+    }
+  } else {
+    memoryPublicPrivateAccess.set(numId, info);
+  }
+
+  publicPrivateCache.set(numId, { info, expiresAtMs: now + 5 * 60_000 });
+  return { userId: numId, ...info };
+}
+
 export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolution> {
   const chatType = ctx.chat?.type;
   const chatId = ctx.chat?.id;
@@ -901,7 +1069,13 @@ export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolut
     if (!userId) {
       return { shell: "yopiq", reason: "not_participant" };
     }
-    const access = await resolvePrivateTrackAccess(ctx, userId);
+    const [access, vip] = await Promise.all([
+      resolvePrivateTrackAccess(ctx, userId),
+      getPublicPrivateAccess(userId),
+    ]);
+    if (access.status === "blocked") {
+      return { shell: "yopiq", reason: "blocked" };
+    }
     if (access.status === "participant" && access.tracks.length > 0) {
       const hasAnyRestriction = Object.values(access.allowedQuizIdsByTrack).some((v) =>
         Array.isArray(v)
@@ -912,6 +1086,17 @@ export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolut
         trackId: access.tracks[0],
         allowedTracks: access.tracks,
         ...(hasAnyRestriction ? { allowedQuizIdsByTrack: access.allowedQuizIdsByTrack } : {}),
+        ...(vip.enabled
+          ? { hasPublicPrivateAccess: true, publicPrivateExpiresAt: vip.expiresAt }
+          : {}),
+      };
+    }
+    if (vip.enabled) {
+      return {
+        shell: "asosiy",
+        context: "private",
+        hasPublicPrivateAccess: true,
+        publicPrivateExpiresAt: vip.expiresAt,
       };
     }
     return {
@@ -930,6 +1115,9 @@ export async function resolveShell(ctx: Context): Promise<ShellResolution> {
   const resolved = await resolveTrackShell(ctx);
   if (resolved.shell === "kurs") {
     return { shell: "kurs", context: resolved.context };
+  }
+  if (resolved.shell === "asosiy") {
+    return { shell: "asosiy" };
   }
   return resolved;
 }

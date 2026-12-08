@@ -18,7 +18,7 @@ import {
 } from "../../kurs/kursRepository.js";
 import { getUserSolvedStatusMap } from "../../kurs/progressService.js";
 import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
-import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
+import { buildAsosiyMenuPayload, buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
 
 /**
  * /quiz buyrug'i uchun handler:
@@ -55,6 +55,7 @@ export async function handleQuizCommand(ctx: Context): Promise<void> {
     ]);
     const menu = buildKursEntryPayload(shell.allowedTracks, "", settings, {
       showStatsButton: shell.context === "private",
+      hasPublicPrivateAccess: shell.context === "private" && Boolean(shell.hasPublicPrivateAccess),
       allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
       cohortLabel: shell.cohortLabel,
       solvedMap,
@@ -66,7 +67,10 @@ export async function handleQuizCommand(ctx: Context): Promise<void> {
     return;
   }
 
-  const menu = buildQuizCodesPayload();
+  const menu =
+    ctx.chat?.type === "private"
+      ? buildAsosiyMenuPayload({ expiresAt: shell.publicPrivateExpiresAt })
+      : buildQuizCodesPayload();
   await ctx.reply(menu.text, {
     parse_mode: "HTML",
     reply_markup: menu.reply_markup,
@@ -96,6 +100,7 @@ export async function handleMenuCommand(ctx: Context): Promise<void> {
     ]);
     const menu = buildKursEntryPayload(shell.allowedTracks, "", settings, {
       showStatsButton: shell.context === "private",
+      hasPublicPrivateAccess: shell.context === "private" && Boolean(shell.hasPublicPrivateAccess),
       allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
       cohortLabel: shell.cohortLabel,
       solvedMap,
@@ -107,7 +112,13 @@ export async function handleMenuCommand(ctx: Context): Promise<void> {
     return;
   }
 
-  const menu = buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz menyusi</b>");
+  const menu =
+    ctx.chat?.type === "private"
+      ? buildAsosiyMenuPayload({
+          greetingPrefix: "🧪 <b>JDA Kimyo Quiz menyusi</b>",
+          expiresAt: shell.publicPrivateExpiresAt,
+        })
+      : buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz menyusi</b>");
   await ctx.reply(menu.text, {
     parse_mode: "HTML",
     reply_markup: menu.reply_markup,
@@ -180,73 +191,84 @@ export async function startQuizById(
   if (shell.shell === "kurs") {
     const parsedKurs = parseKursQuizId(quizId);
     if (!parsedKurs) {
-      const activeTrackMeta = getKursTrackMeta(shell.trackId);
-      await sendFeedback(
-        shell.trackId === "k0_ch1"
-          ? "⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi."
-          : `⚠️ Bu chatda faqat «${activeTrackMeta.title}» kursi testlari ishlaydi.`
-      );
-      return;
-    }
-
-    if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
-      const targetMeta = getKursTrackMeta(parsedKurs.trackId);
-      if (shell.context === "group") {
-        const groupMeta = getKursTrackMeta(shell.trackId);
+      if (shell.context === "private" && shell.hasPublicPrivateAccess) {
+        const publicQuiz = getQuizById(quizId);
+        if (!publicQuiz) {
+          await sendFeedback(
+            `❌ Bunday test topilmadi: «${quizId}». /menu orqali barcha testlarni ko‘ring.`
+          );
+          return;
+        }
+        quiz = publicQuiz;
+      } else {
+        const activeTrackMeta = getKursTrackMeta(shell.trackId);
         await sendFeedback(
           shell.trackId === "k0_ch1"
-            ? "⚠️ Bu guruhda faqat «Kimyo 0 dan» kursi (1-bo‘lim) testlari ishlaydi."
-            : `⚠️ Bu guruhda faqat «${groupMeta.title}» testlari ishlaydi.`
+            ? "⚠️ Bu chatda faqat «Kimyo 0 dan» kursi testlari ishlaydi."
+            : `⚠️ Bu chatda faqat «${activeTrackMeta.title}» kursi testlari ishlaydi.`
         );
-      } else {
-        const settings = await getBotSettings();
-        await sendFeedback(
-          `❌ Sizda «${targetMeta.title}» bo‘limiga ruxsat yo‘q. Murojaat: ${settings.adminContact}`
-        );
+        return;
       }
-      return;
-    }
+    } else {
+      if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+        const targetMeta = getKursTrackMeta(parsedKurs.trackId);
+        if (shell.context === "group") {
+          const groupMeta = getKursTrackMeta(shell.trackId);
+          await sendFeedback(
+            shell.trackId === "k0_ch1"
+              ? "⚠️ Bu guruhda faqat «Kimyo 0 dan» kursi (1-bo‘lim) testlari ishlaydi."
+              : `⚠️ Bu guruhda faqat «${groupMeta.title}» testlari ishlaydi.`
+          );
+        } else {
+          const settings = await getBotSettings();
+          await sendFeedback(
+            `❌ Sizda «${targetMeta.title}» bo‘limiga ruxsat yo‘q. Murojaat: ${settings.adminContact}`
+          );
+        }
+        return;
+      }
 
-    const settings = await getBotSettings();
-    const trackSettings = getTrackEffectiveSettings(settings, parsedKurs.trackId);
-    if (!trackSettings.enabled) {
-      const targetMeta = getKursTrackMeta(parsedKurs.trackId);
-      await sendFeedback(`⏸ «${targetMeta.title}» bo‘limi testlari vaqtincha yopiq.`);
-      return;
-    }
+      const settings = await getBotSettings();
+      const trackSettings = getTrackEffectiveSettings(settings, parsedKurs.trackId);
+      if (!trackSettings.enabled) {
+        const targetMeta = getKursTrackMeta(parsedKurs.trackId);
+        await sendFeedback(`⏸ «${targetMeta.title}» bo‘limi testlari vaqtincha yopiq.`);
+        return;
+      }
 
-    const loadedItem = getKursItemByQuizId(parsedKurs.quizId);
-    const baseKursQuiz = loadedItem?.quiz;
-    if (!baseKursQuiz || !loadedItem) {
-      await sendFeedback(`❌ Bunday kurs testi topilmadi: «${quizId}»`);
-      return;
-    }
+      const loadedItem = getKursItemByQuizId(parsedKurs.quizId);
+      const baseKursQuiz = loadedItem?.quiz;
+      if (!baseKursQuiz || !loadedItem) {
+        await sendFeedback(`❌ Bunday kurs testi topilmadi: «${quizId}»`);
+        return;
+      }
 
-    if (loadedItem.faol === false) {
-      await sendFeedback("⏸ Ushbu dars testi hozircha vaqtincha yopiq.");
-      return;
-    }
+      if (loadedItem.faol === false) {
+        await sendFeedback("⏸ Ushbu dars testi hozircha vaqtincha yopiq.");
+        return;
+      }
 
-    if (!isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)) {
-      await sendFeedback("🔒 Ushbu test sizning guruhingiz uchun hali ochilmagan.");
-      return;
-    }
+      if (!isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)) {
+        await sendFeedback("🔒 Ushbu test sizning guruhingiz uchun hali ochilmagan.");
+        return;
+      }
 
-    const kursTimeSec = trackSettings.questionTimeSeconds || 25;
-    const passThresholdPercent = loadedItem.hasCustomPassThreshold
-      ? loadedItem.otishChegarasiFoiz
-      : trackSettings.passThresholdPercent;
-    quiz = {
-      ...baseKursQuiz,
-      trackId: parsedKurs.trackId,
-      tur: parsedKurs.tur,
-      darsNumber: parsedKurs.dars,
-      passThresholdPercent,
-      questions: baseKursQuiz.questions.map((q) => ({
-        ...q,
-        timeLimitSeconds: kursTimeSec,
-      })),
-    };
+      const kursTimeSec = trackSettings.questionTimeSeconds || 25;
+      const passThresholdPercent = loadedItem.hasCustomPassThreshold
+        ? loadedItem.otishChegarasiFoiz
+        : trackSettings.passThresholdPercent;
+      quiz = {
+        ...baseKursQuiz,
+        trackId: parsedKurs.trackId,
+        tur: parsedKurs.tur,
+        darsNumber: parsedKurs.dars,
+        passThresholdPercent,
+        questions: baseKursQuiz.questions.map((q) => ({
+          ...q,
+          timeLimitSeconds: kursTimeSec,
+        })),
+      };
+    }
   } else {
     // shell.shell === "asosiy"
     const kursTrackId = getKursTrackIdFromQuizId(quizId);
@@ -266,11 +288,18 @@ export async function startQuizById(
       return;
     }
 
-    // Guruh hajmi (>= 12 kishi) FAQAT asosiy guruhlarga tatbiq etiladi (Q5)
-    const groupSize = await checkGroupSize(ctx);
-    if (!groupSize.allowed) {
-      await sendFeedback(groupSize.message);
-      return;
+    // Guruh hajmi (>= 12 kishi) FAQAT asosiy guruhlarga tatbiq etiladi; shaxsiy VIP foydalanuvchi bundan mustasno
+    if (ctx.chat?.type === "private") {
+      if (!shell.hasPublicPrivateAccess) {
+        await replyPrivateNotParticipant(ctx, "not_participant");
+        return;
+      }
+    } else {
+      const groupSize = await checkGroupSize(ctx);
+      if (!groupSize.allowed) {
+        await sendFeedback(groupSize.message);
+        return;
+      }
     }
   }
 
@@ -356,27 +385,30 @@ export async function handleResumeQuizCommand(ctx: Context): Promise<void> {
     const parsedKurs = parseKursQuizId(session.quiz.id);
     if (shell.shell === "kurs") {
       if (!parsedKurs) {
-        await ctx.reply("⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.");
-        return;
-      }
-      if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
-        const groupMeta = getKursTrackMeta(shell.trackId);
-        await ctx.reply(`⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`);
-        return;
-      }
-      const settings = await getBotSettings();
-      if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
-        const trackMeta = getKursTrackMeta(parsedKurs.trackId);
-        await ctx.reply(`⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`);
-        return;
-      }
-      const loadedResumeItem = getKursItemByQuizId(parsedKurs.quizId);
-      if (
-        loadedResumeItem?.faol === false ||
-        !isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)
-      ) {
-        await ctx.reply("🔒 Ushbu test hozircha sizning guruhingiz uchun yopiq.");
-        return;
+        if (!(shell.context === "private" && shell.hasPublicPrivateAccess)) {
+          await ctx.reply("⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.");
+          return;
+        }
+      } else {
+        if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+          const groupMeta = getKursTrackMeta(shell.trackId);
+          await ctx.reply(`⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`);
+          return;
+        }
+        const settings = await getBotSettings();
+        if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
+          const trackMeta = getKursTrackMeta(parsedKurs.trackId);
+          await ctx.reply(`⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`);
+          return;
+        }
+        const loadedResumeItem = getKursItemByQuizId(parsedKurs.quizId);
+        if (
+          loadedResumeItem?.faol === false ||
+          !isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)
+        ) {
+          await ctx.reply("🔒 Ushbu test hozircha sizning guruhingiz uchun yopiq.");
+          return;
+        }
       }
     }
     if (shell.shell === "asosiy" && parsedKurs) {
@@ -385,7 +417,7 @@ export async function handleResumeQuizCommand(ctx: Context): Promise<void> {
     }
   }
 
-  if (shell.shell === "asosiy") {
+  if (shell.shell === "asosiy" && ctx.chat?.type !== "private") {
     const groupSize = await checkGroupSize(ctx);
     if (!groupSize.allowed) {
       await ctx.reply(groupSize.message);
@@ -451,39 +483,42 @@ export async function handleResumeQuizCallback(ctx: Context): Promise<void> {
     const parsedKurs = parseKursQuizId(session.quiz.id);
     if (shell.shell === "kurs") {
       if (!parsedKurs) {
-        await ctx.answerCallbackQuery({
-          text: "⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.",
-          show_alert: true,
-        });
-        return;
-      }
-      if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
-        const groupMeta = getKursTrackMeta(shell.trackId);
-        await ctx.answerCallbackQuery({
-          text: `⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`,
-          show_alert: true,
-        });
-        return;
-      }
-      const settings = await getBotSettings();
-      if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
-        const trackMeta = getKursTrackMeta(parsedKurs.trackId);
-        await ctx.answerCallbackQuery({
-          text: `⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`,
-          show_alert: true,
-        });
-        return;
-      }
-      const loadedResumeCbItem = getKursItemByQuizId(parsedKurs.quizId);
-      if (
-        loadedResumeCbItem?.faol === false ||
-        !isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)
-      ) {
-        await ctx.answerCallbackQuery({
-          text: "🔒 Ushbu test hozircha sizning guruhingiz uchun yopiq.",
-          show_alert: true,
-        });
-        return;
+        if (!(shell.context === "private" && shell.hasPublicPrivateAccess)) {
+          await ctx.answerCallbackQuery({
+            text: "⚠️ Bu chatda faqat yopiq kurs testlari ishlaydi.",
+            show_alert: true,
+          });
+          return;
+        }
+      } else {
+        if (!shell.allowedTracks.includes(parsedKurs.trackId)) {
+          const groupMeta = getKursTrackMeta(shell.trackId);
+          await ctx.answerCallbackQuery({
+            text: `⚠️ Bu chatda faqat «${groupMeta.title}» testlarini davom ettirish mumkin.`,
+            show_alert: true,
+          });
+          return;
+        }
+        const settings = await getBotSettings();
+        if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
+          const trackMeta = getKursTrackMeta(parsedKurs.trackId);
+          await ctx.answerCallbackQuery({
+            text: `⏸ «${trackMeta.title}» bo‘limi testlari hozircha vaqtincha yopiq.`,
+            show_alert: true,
+          });
+          return;
+        }
+        const loadedResumeCbItem = getKursItemByQuizId(parsedKurs.quizId);
+        if (
+          loadedResumeCbItem?.faol === false ||
+          !isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)
+        ) {
+          await ctx.answerCallbackQuery({
+            text: "🔒 Ushbu test hozircha sizning guruhingiz uchun yopiq.",
+            show_alert: true,
+          });
+          return;
+        }
       }
     }
     if (shell.shell === "asosiy" && parsedKurs) {
@@ -495,7 +530,7 @@ export async function handleResumeQuizCallback(ctx: Context): Promise<void> {
     }
   }
 
-  if (shell.shell === "asosiy") {
+  if (shell.shell === "asosiy" && ctx.chat?.type !== "private") {
     const groupSize = await checkGroupSize(ctx);
     if (!groupSize.allowed) {
       await ctx.answerCallbackQuery({

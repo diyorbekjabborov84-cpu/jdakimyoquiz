@@ -1,4 +1,5 @@
 import { Context } from "grammy";
+import { allQuizzes } from "../../quiz/questions.js";
 import { escapeHtml } from "../../quiz/quizManager.js";
 import {
   formatKursQuizId,
@@ -71,6 +72,7 @@ export function buildKursTracksHomePayload(
   greetingPrefix = "",
   options?: {
     showStatsButton?: boolean;
+    hasPublicPrivateAccess?: boolean;
     allowedQuizIdsByTrack?: TrackAccessRestrictions;
   }
 ): MenuMessagePayload {
@@ -89,6 +91,11 @@ export function buildKursTracksHomePayload(
         text: `${icon} ${meta.shortTitle}${countSuffix}`,
         callback_data: `m:k:trk:${trackId}`,
       },
+    ]);
+  }
+  if (options?.hasPublicPrivateAccess) {
+    keyboard.push([
+      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
     ]);
   }
   if (options?.showStatsButton) {
@@ -111,6 +118,7 @@ export function buildKursTrackCategoriesPayload(
   hasBackToTracks = false,
   options?: {
     showStatsButton?: boolean;
+    hasPublicPrivateAccess?: boolean;
     allowedQuizIdsByTrack?: TrackAccessRestrictions;
     cohortLabel?: string | null;
   }
@@ -158,6 +166,11 @@ export function buildKursTrackCategoriesPayload(
   if (hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
   }
+  if (options?.hasPublicPrivateAccess) {
+    keyboard.push([
+      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
+    ]);
+  }
   if (options?.showStatsButton) {
     keyboard.push([STATS_BUTTON]);
   }
@@ -189,6 +202,7 @@ export function buildKursMenuPayload(
     hasBackToCategories?: boolean;
     hasBackToTracks?: boolean;
     showStatsButton?: boolean;
+    hasPublicPrivateAccess?: boolean;
     allowedQuizIdsByTrack?: TrackAccessRestrictions;
     cohortLabel?: string | null;
     solvedMap?: Map<string, UserSolvedQuizBadge>;
@@ -264,6 +278,11 @@ export function buildKursMenuPayload(
   } else if (options?.hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
   }
+  if (options?.hasPublicPrivateAccess) {
+    keyboard.push([
+      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
+    ]);
+  }
   if (options?.showStatsButton) {
     keyboard.push([STATS_BUTTON]);
   }
@@ -298,6 +317,7 @@ export function buildKursEntryPayload(
   settings?: Awaited<ReturnType<typeof getBotSettings>>,
   options?: {
     showStatsButton?: boolean;
+    hasPublicPrivateAccess?: boolean;
     allowedQuizIdsByTrack?: TrackAccessRestrictions;
     cohortLabel?: string | null;
     solvedMap?: Map<string, UserSolvedQuizBadge>;
@@ -310,11 +330,14 @@ export function buildKursEntryPayload(
 
   if (settings && enabledTracks.length === 0) {
     const disabledTitle = getKursTrackMeta(safeTracks[0]).title;
+    const inline_keyboard = options?.hasPublicPrivateAccess
+      ? [[{ text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" }]]
+      : [];
     return {
       text: greetingPrefix
         ? `${greetingPrefix}\n\n⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`
         : `⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`,
-      reply_markup: { inline_keyboard: [] },
+      reply_markup: { inline_keyboard },
     };
   }
 
@@ -331,6 +354,7 @@ export function buildKursEntryPayload(
     trackId: onlyTrack,
     tur: "dars",
     showStatsButton: options?.showStatsButton,
+    hasPublicPrivateAccess: options?.hasPublicPrivateAccess,
     allowedQuizIdsByTrack: options?.allowedQuizIdsByTrack,
     cohortLabel: options?.cohortLabel,
     solvedMap: options?.solvedMap,
@@ -498,11 +522,162 @@ export function buildQuizCodesPayload(greetingPrefix = "") {
   };
 }
 
+const PUBLIC_BOLIM_ORDER = [
+  "kolloid",
+  "organik",
+  "kimyo_8",
+  "kimyo_9",
+  "rus_tili",
+  "tarix",
+  "dinshunoslik",
+  "boshqalar",
+] as const;
+
+const PUBLIC_BOLIM_LABELS: Record<string, string> = {
+  kolloid: "🧫 Kolloid kimyo",
+  organik: "🧪 Organik kimyo",
+  kimyo_8: "⚗️ 8-sinf kimyo",
+  kimyo_9: "🔬 9-sinf kimyo",
+  rus_tili: "🇷🇺 Rus tili",
+  tarix: "🏛 Tarix",
+  dinshunoslik: "📖 Dinshunoslik",
+  boshqalar: "📦 Boshqalar",
+};
+
+function getPublicBolimLabel(bolim: string): string {
+  return PUBLIC_BOLIM_LABELS[bolim] || `📚 ${bolim}`;
+}
+
+function getPublicBolimEntries(): Array<{ bolim: string; label: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const quiz of allQuizzes) {
+    const key = quiz.bolim || "boshqalar";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const orderedKeys: string[] = [];
+  for (const key of PUBLIC_BOLIM_ORDER) {
+    if (counts.has(key)) orderedKeys.push(key);
+  }
+  for (const key of counts.keys()) {
+    if (!orderedKeys.includes(key)) orderedKeys.push(key);
+  }
+  return orderedKeys.map((bolim) => ({
+    bolim,
+    label: getPublicBolimLabel(bolim),
+    count: counts.get(bolim) ?? 0,
+  }));
+}
+
+function formatExpiryUz(expiresAt?: string | null): string | null {
+  if (!expiresAt) return null;
+  const parsed = Date.parse(expiresAt);
+  if (!Number.isFinite(parsed)) return null;
+  const d = new Date(parsed);
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const yyyy = d.getUTCFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+}
+
+export function buildAsosiyMenuPayload(options?: {
+  greetingPrefix?: string;
+  hasKursAccess?: boolean;
+  expiresAt?: string | null;
+}): MenuMessagePayload {
+  const entries = getPublicBolimEntries();
+  const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (let i = 0; i < entries.length; i += 2) {
+    const row = entries.slice(i, i + 2).map((entry) => ({
+      text: `${entry.label} (${entry.count})`,
+      callback_data: `m:a:cat:${entry.bolim}:0`,
+    }));
+    keyboard.push(row);
+  }
+  if (options?.hasKursAccess) {
+    keyboard.push([{ text: "⬅️ Kurs testlariga qaytish", callback_data: "m:k:home" }]);
+  }
+
+  const expiryText = formatExpiryUz(options?.expiresAt);
+  const statusLine = expiryText
+    ? `⏳ <i>Shaxsiy ruxsat muddati: ${expiryText} gacha</i>`
+    : `♾ <i>Doimiy shaxsiy ruxsat faol</i>`;
+  const bodyText =
+    `🧪 <b>Ommaviy testlar katalogi (${allQuizzes.length} ta)</b>\n` +
+    `${statusLine}\n\n` +
+    `Kerakli fan yoki bo‘limni tanlang (istalgan test kodini <code>/quiz_KOD</code> orqali ham ochishingiz mumkin):`;
+
+  return {
+    text: options?.greetingPrefix ? `${options.greetingPrefix}\n\n${bodyText}` : bodyText,
+    reply_markup: { inline_keyboard: keyboard },
+  };
+}
+
+export function buildAsosiyCategoryQuizzesPayload(
+  bolim: string,
+  page = 0,
+  options?: { hasKursAccess?: boolean }
+): MenuMessagePayload {
+  const matching = allQuizzes.filter((q) => (q.bolim || "boshqalar") === bolim);
+  const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
+  const slice = matching.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (const quiz of slice) {
+    const rawLabel = `${quiz.title} (${quiz.questions.length})`;
+    const label = rawLabel.length > 60 ? `${rawLabel.slice(0, 57)}...` : rawLabel;
+    keyboard.push([
+      {
+        text: label,
+        callback_data: `m:a:run:${quiz.id}`,
+      },
+    ]);
+  }
+
+  if (totalPages > 1) {
+    const navRow: Array<{ text: string; callback_data: string }> = [];
+    if (safePage > 0) {
+      navRow.push({
+        text: "⬅️ Oldingi",
+        callback_data: `m:a:cat:${bolim}:${safePage - 1}`,
+      });
+    }
+    if (safePage < totalPages - 1) {
+      navRow.push({
+        text: "Keyingi ➡️",
+        callback_data: `m:a:cat:${bolim}:${safePage + 1}`,
+      });
+    }
+    if (navRow.length > 0) {
+      keyboard.push(navRow);
+    }
+  }
+
+  keyboard.push([{ text: "⬅️ Bo‘limlar", callback_data: "m:a:home" }]);
+  if (options?.hasKursAccess) {
+    keyboard.push([{ text: "⬅️ Kurs testlariga qaytish", callback_data: "m:k:home" }]);
+  }
+
+  const label = getPublicBolimLabel(bolim);
+  const bodyText =
+    matching.length === 0
+      ? `${label}\n\nHozircha bu bo‘limda testlar topilmadi.`
+      : `${label} — <b>${matching.length} ta test</b>` +
+        (totalPages > 1 ? ` (${safePage + 1}/${totalPages}-sahifa)` : "") +
+        `\n\nBoshlash uchun testni tanlang:`;
+
+  return {
+    text: bodyText,
+    reply_markup: { inline_keyboard: keyboard },
+  };
+}
+
 async function ensureTrackEnabledOrRedirect(
   ctx: Context,
   shell: Extract<Awaited<ReturnType<typeof resolveTrackShell>>, { shell: "kurs" }>,
   settings: Awaited<ReturnType<typeof getBotSettings>>,
-  showStatsButton: boolean
+  showStatsButton: boolean,
+  hasPublicPrivateAccess = false
 ): Promise<boolean> {
   if (getTrackEffectiveSettings(settings, shell.trackId).enabled) {
     return true;
@@ -515,6 +690,7 @@ async function ensureTrackEnabledOrRedirect(
       ctx,
       buildKursEntryPayload(shell.allowedTracks, "", settings, {
         showStatsButton,
+        hasPublicPrivateAccess,
         allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
         cohortLabel: shell.cohortLabel,
       })
@@ -566,6 +742,9 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       return;
     }
 
+    const hasPublicPrivateAccess =
+      ctx.chat?.type === "private" && Boolean(shell.hasPublicPrivateAccess);
+
     const loadSolvedMapIfPrivate = async () =>
       showStatsButton && ctx.from?.id
         ? await getUserSolvedStatusMap(ctx.from.id)
@@ -578,6 +757,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       ]);
       const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, {
         showStatsButton,
+        hasPublicPrivateAccess,
         allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
         cohortLabel: shell.cohortLabel,
         solvedMap,
@@ -603,6 +783,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       if (preserveMessage) {
         const payload = buildKursEntryPayload(shell.allowedTracks, "", settings, {
           showStatsButton,
+          hasPublicPrivateAccess,
           allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
           cohortLabel: shell.cohortLabel,
           solvedMap,
@@ -615,7 +796,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         return;
       }
 
-      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton))) {
+      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton, hasPublicPrivateAccess))) {
         return;
       }
 
@@ -631,6 +812,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         hasBackToCategories: hasExtraCategories,
         hasBackToTracks: !hasExtraCategories && enabledCount > 1,
         showStatsButton,
+        hasPublicPrivateAccess,
         allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
         cohortLabel: shell.cohortLabel,
         solvedMap,
@@ -668,6 +850,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         trackExtraTypesCount(trackIdRaw, shell.allowedQuizIdsByTrack) > 0
           ? buildKursTrackCategoriesPayload(trackIdRaw, "", hasBackToTracks, {
               showStatsButton,
+              hasPublicPrivateAccess,
               allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
               cohortLabel: shell.cohortLabel,
             })
@@ -676,6 +859,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
               tur: "dars",
               hasBackToTracks,
               showStatsButton,
+              hasPublicPrivateAccess,
               allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
               cohortLabel: shell.cohortLabel,
               solvedMap,
@@ -724,6 +908,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         hasBackToCategories: hasExtraCategories,
         hasBackToTracks: !hasExtraCategories && enabledCount > 1,
         showStatsButton,
+        hasPublicPrivateAccess,
         allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
         cohortLabel: shell.cohortLabel,
         solvedMap,
@@ -738,7 +923,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         getBotSettings(),
         loadSolvedMapIfPrivate(),
       ]);
-      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton))) {
+      if (!(await ensureTrackEnabledOrRedirect(ctx, shell, settings, showStatsButton, hasPublicPrivateAccess))) {
         return;
       }
       const hasExtraCategories =
@@ -754,6 +939,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
           hasBackToCategories: hasExtraCategories,
           hasBackToTracks: !hasExtraCategories && enabledCount > 1,
           showStatsButton,
+          hasPublicPrivateAccess,
           allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
           cohortLabel: shell.cohortLabel,
           solvedMap,
@@ -923,8 +1109,10 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
   }
 
   // Avval yuborilgan asosiy menyu va admin e'lon tugmalari
+  const isPrivatePublicVip = ctx.chat?.type === "private" && Boolean(shell.hasPublicPrivateAccess);
+
   if (data.startsWith("m:a:run:")) {
-    if (shell.shell === "asosiy") {
+    if (shell.shell === "asosiy" || isPrivatePublicVip) {
       const quizId = data.slice("m:a:run:".length);
       await startQuizById(ctx, quizId, { fromCallback: true });
     } else {
@@ -936,7 +1124,47 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
     return;
   }
 
+  if (data.startsWith("m:a:cat:")) {
+    if (!isPrivatePublicVip && shell.shell !== "asosiy") {
+      await ctx.answerCallbackQuery({
+        text: "Kurs testlarini darslar ro‘yxatidan tanlang.",
+      });
+      return;
+    }
+    if (ctx.chat?.type === "private" && !isPrivatePublicVip) {
+      await replyPrivateNotParticipant(ctx, "not_participant");
+      return;
+    }
+    const rest = data.slice("m:a:cat:".length);
+    const lastColon = rest.lastIndexOf(":");
+    const bolim = lastColon >= 0 ? rest.slice(0, lastColon) : rest;
+    const page = lastColon >= 0 ? Math.max(0, Number(rest.slice(lastColon + 1)) || 0) : 0;
+    await editOrReplyMenu(
+      ctx,
+      buildAsosiyCategoryQuizzesPayload(bolim, page, {
+        hasKursAccess: shell.shell === "kurs",
+      })
+    );
+    return;
+  }
+
   if (data.startsWith("m:a:")) {
+    if (isPrivatePublicVip) {
+      const payload = buildAsosiyMenuPayload({
+        hasKursAccess: shell.shell === "kurs",
+        expiresAt: shell.publicPrivateExpiresAt,
+      });
+      if (shouldPreservePreviousMessage(ctx, data)) {
+        await ctx.answerCallbackQuery().catch(() => {});
+        await ctx.reply(payload.text, {
+          parse_mode: "HTML",
+          reply_markup: payload.reply_markup,
+        });
+      } else {
+        await editOrReplyMenu(ctx, payload);
+      }
+      return;
+    }
     if (shell.shell === "asosiy") {
       await editOrReplyMenu(ctx, buildQuizCodesPayload());
     } else {

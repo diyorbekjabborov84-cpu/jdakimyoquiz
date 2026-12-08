@@ -10,7 +10,7 @@ import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
 import { getUserSolvedStatusMap } from "../../kurs/progressService.js";
 import { getBotSettings } from "../../settings/botSettings.js";
 import { startQuizById } from "./quiz.js";
-import { buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
+import { buildAsosiyMenuPayload, buildQuizCodesPayload, buildKursEntryPayload } from "./menu.js";
 import { handleMyStatsCommand } from "./stats.js";
 
 /**
@@ -84,6 +84,7 @@ export async function handleStart(ctx: Context): Promise<void> {
         : `🧪 <b>JDA Kimyo Quiz Boti («${escapeHtml(trackMeta.title)}») faol!</b>`;
     const menu = buildKursEntryPayload(shell.allowedTracks, greeting, settings, {
       showStatsButton: shell.context === "private",
+      hasPublicPrivateAccess: shell.context === "private" && Boolean(shell.hasPublicPrivateAccess),
       allowedQuizIdsByTrack: shell.allowedQuizIdsByTrack,
       cohortLabel: shell.cohortLabel,
       solvedMap,
@@ -95,8 +96,14 @@ export async function handleStart(ctx: Context): Promise<void> {
     return;
   }
 
-  // Asosiy guruh qobig'i
-  const menu = buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz Boti faol!</b>");
+  // Asosiy guruh qobig'i (yoki shaxsiy maxsus VIP ruxsat)
+  const menu =
+    chatType === "private"
+      ? buildAsosiyMenuPayload({
+          greetingPrefix: `👋 Assalomu alaykum, <b>${escapeHtml(firstName)}</b>!\n🧪 <b>JDA Kimyo Quiz Boti faol!</b>`,
+          expiresAt: shell.publicPrivateExpiresAt,
+        })
+      : buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz Boti faol!</b>");
   await ctx.reply(menu.text, {
     parse_mode: "HTML",
     reply_markup: menu.reply_markup,

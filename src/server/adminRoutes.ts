@@ -37,6 +37,7 @@ import {
   getGroupAccessConfig,
   setGroupAccessConfig,
   setGroupShellMode,
+  setPublicPrivateAccess,
   listKursParticipants,
   addKursParticipant,
   updateKursParticipant,
@@ -852,17 +853,19 @@ export function createAdminRouter(
   // 4. Foydalanuvchilar ro'yxati
   router.get("/admin/users", requireAdminAuth, async (req: Request, res: Response) => {
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const vipOnly = req.query.vipOnly === "true" || req.query.vipOnly === "1";
     const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
 
     try {
-      const result = await getUsersList({ query: q, limit, cursor });
+      const result = await getUsersList({ query: q, vipOnly, limit, cursor });
       return res.status(200).json({
         ok: true,
         users: result.users,
         nextCursor: result.nextCursor,
         hasMore: result.hasMore,
         total: result.total,
+        vipCount: result.vipCount ?? null,
       });
     } catch (err: any) {
       if (err.name === "InvalidCursorError" || err.message?.includes("INVALID_CURSOR")) {
@@ -876,6 +879,84 @@ export function createAdminRouter(
         ok: false,
         error: "DATABASE_UNAVAILABLE",
         message: "Foydalanuvchilar ma'lumotini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 4.1. Foydalanuvchiga barcha ommaviy testlarni shaxsiyda yechish uchun maxsus ruxsat berish/bekor qilish
+  router.patch("/admin/users/:userId/public-access", requireAdminAuth, async (req: Request, res: Response) => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_USER_ID",
+        message: "Foydalanuvchi Telegram ID raqami musbat butun son bo'lishi kerak.",
+      });
+    }
+
+    const body = req.body || {};
+    if (typeof body.enabled !== "boolean") {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_ENABLED",
+        message: "enabled maydoni boolean bo'lishi shart.",
+      });
+    }
+
+    let durationDays: number | null | undefined = undefined;
+    if (body.durationDays !== undefined) {
+      if (body.durationDays === null) {
+        durationDays = null;
+      } else {
+        const parsedDays = Number(body.durationDays);
+        if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 3650) {
+          return res.status(400).json({
+            ok: false,
+            error: "INVALID_DURATION_DAYS",
+            message: "durationDays 1 dan 3650 kungacha butun son yoki null bo'lishi kerak.",
+          });
+        }
+        durationDays = parsedDays;
+      }
+    }
+
+    const firstName =
+      typeof body.firstName === "string" && body.firstName.trim()
+        ? body.firstName.trim().slice(0, 100)
+        : undefined;
+
+    try {
+      const adminSession = (req as any).adminSession;
+      const adminUser = adminSession?.username || adminSession?.adminId || "admin";
+      const updated = await setPublicPrivateAccess(userId, {
+        enabled: body.enabled,
+        durationDays,
+        firstName,
+        grantedBy: adminUser,
+      });
+
+      void recordAuditLog({
+        admin: adminUser,
+        action: "USER_PUBLIC_ACCESS_UPDATE",
+        details: {
+          targetUserId: userId,
+          enabled: updated.enabled,
+          durationDays: durationDays ?? null,
+          expiresAt: updated.expiresAt,
+          firstName: firstName ?? null,
+        },
+        ip: req.ip,
+      });
+
+      return res.status(200).json({
+        ok: true,
+        ...updated,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "PUBLIC_ACCESS_UPDATE_FAILED",
+        message: err?.message || "Maxsus ruxsatni yangilashda xatolik yuz berdi.",
       });
     }
   });

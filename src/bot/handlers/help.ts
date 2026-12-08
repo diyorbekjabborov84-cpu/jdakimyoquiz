@@ -33,6 +33,11 @@ export async function handleHelp(ctx: Context): Promise<void> {
           ? "«Kimyo 0 dan» kursi"
           : `«${trackMeta.title}»`;
 
+      const publicVipNote =
+        ctx.chat?.type === "private" && shell.hasPublicPrivateAccess
+          ? `\n4. Sizda maxsus shaxsiy ruxsat faol: «🧪 Ommaviy testlar» bo‘limidagi barcha umumiy testlarni ham shaxsiyda yecha olasiz.`
+          : "";
+
       await ctx.reply(
         `📖 <b>Qo'llanma (${courseLabel}):</b>\n\n` +
           `<b>Asosiy buyruqlar:</b>\n` +
@@ -45,7 +50,26 @@ export async function handleHelp(ctx: Context): Promise<void> {
           `<b>Qoidalar:</b>\n` +
           `1. Har bir testda savollar va variantlar tasodifiy aralashtiriladi.\n` +
           `2. Har bir savolga ${trackCfg.questionTimeSeconds} soniya vaqt beriladi (shaxsiy chatda javob berishingiz bilan keyingisiga o‘tadi).\n` +
-          `3. Shaxsiy chatda menyudagi ✅ (${trackCfg.passThresholdPercent}%+), 🟡 (<${trackCfg.passThresholdPercent}%) va ⬜ belgilari o‘zlashtirishingizni ko‘rsatadi.`,
+          `3. Shaxsiy chatda menyudagi ✅ (${trackCfg.passThresholdPercent}%+), 🟡 (<${trackCfg.passThresholdPercent}%) va ⬜ belgilari o‘zlashtirishingizni ko‘rsatadi.` +
+          publicVipNote,
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    if (ctx.chat?.type === "private" && shell.hasPublicPrivateAccess) {
+      await ctx.reply(
+        `📖 <b>Shaxsiy foydalanish qo‘llanmasi (Maxsus ruxsat):</b>\n\n` +
+          `<b>Asosiy buyruqlar:</b>\n` +
+          `/start yoki /menu — Barcha ommaviy testlar katalogini ochish\n` +
+          `/quiz_KOD — Test kodini yozib darhol boshlash\n` +
+          `/resume — To‘xtagan testni davom ettirish\n` +
+          `/stop — Faol testni to‘xtatish\n` +
+          `/help — Ushbu qo‘llanma\n\n` +
+          `<b>Imkoniyatlar:</b>\n` +
+          `1. Barcha ochiq ommaviy fan va bo‘lim testlarini yakka tartibda yechishingiz mumkin.\n` +
+          `2. Shaxsiy chatda javob berishingiz bilan keyingi savolga o‘tadi.\n` +
+          `3. Yopiq kurs darslari alohida himoyalangan (kurs ishtirokchilari uchun).`,
         { parse_mode: "HTML" }
       );
       return;

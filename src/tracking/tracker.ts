@@ -41,6 +41,10 @@ export interface BotUserRecord {
   lastName: string | null;
   username: string | null;
   privateChatActive: boolean;
+  publicPrivateAccess?: boolean;
+  publicPrivateExpiresAt?: string | null;
+  publicPrivateGrantedAt?: string | null;
+  publicPrivateGrantedBy?: string | null;
   lastActivity: string;
   updatedAt: string;
   createdAt?: string;
@@ -81,6 +85,7 @@ export interface MigrateGroupModesResult {
 
 export interface GetUsersOptions {
   query?: string;
+  vipOnly?: boolean;
   limit?: number;
   cursor?: string;
 }
@@ -90,6 +95,7 @@ export interface UsersResult {
   nextCursor: string | null;
   hasMore: boolean;
   total?: number | null;
+  vipCount?: number | null;
 }
 
 export class InvalidCursorError extends Error {
@@ -911,12 +917,25 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
 
 function mapUserDoc(doc: any): BotUserRecord {
   const data = doc.data() || {};
+  const rawAccess = Boolean(data.publicPrivateAccess);
+  const rawExpires =
+    typeof data.publicPrivateExpiresAt === "string" && data.publicPrivateExpiresAt.trim()
+      ? data.publicPrivateExpiresAt.trim()
+      : null;
+  const expiresMs = rawExpires ? Date.parse(rawExpires) : NaN;
+  const isExpired = rawAccess && Number.isFinite(expiresMs) && expiresMs <= Date.now();
   return {
     userId: data.userId ?? doc.id,
     firstName: data.firstName || "Foydalanuvchi",
     lastName: data.lastName ?? null,
     username: data.username ?? null,
     privateChatActive: Boolean(data.privateChatActive),
+    publicPrivateAccess: rawAccess && !isExpired,
+    publicPrivateExpiresAt: rawExpires,
+    publicPrivateGrantedAt:
+      typeof data.publicPrivateGrantedAt === "string" ? data.publicPrivateGrantedAt : null,
+    publicPrivateGrantedBy:
+      typeof data.publicPrivateGrantedBy === "string" ? data.publicPrivateGrantedBy : null,
     lastActivity: data.lastActivity || data.updatedAt || "",
     updatedAt: data.updatedAt || "",
     createdAt: data.createdAt,
@@ -929,16 +948,23 @@ async function scanUsersFallback(params: {
   offset: number;
   qLower?: string;
   isExplicitUsername?: boolean;
+  vipOnly?: boolean;
+  vipCount?: number | null;
   cursorType: "user_fallback_list" | "user_fallback_username" | "user_fallback_multi";
 }): Promise<UsersResult> {
-  const { usersCol, limit, offset, qLower, isExplicitUsername, cursorType } = params;
+  const { usersCol, limit, offset, qLower, isExplicitUsername, vipOnly, vipCount, cursorType } = params;
   const allDocs = await scanCollectionDocsById(usersCol);
   const compareAsc = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+  let sourceDocs = allDocs;
+  if (vipOnly) {
+    sourceDocs = allDocs.filter((d) => mapUserDoc(d).publicPrivateAccess === true);
+  }
 
   let matched: any[] = [];
   if (cursorType === "user_fallback_username") {
     const cleanQ = qLower || "";
-    matched = allDocs
+    matched = sourceDocs
       .filter((d) => {
         const data = d.data() || {};
         return typeof data.usernameLower === "string" && data.usernameLower.startsWith(cleanQ);
@@ -949,7 +975,7 @@ async function scanUsersFallback(params: {
         return ua !== ub ? compareAsc(ua, ub) : compareAsc(String(a.id), String(b.id));
       });
   } else if (cursorType === "user_fallback_multi" && qLower) {
-    const usernameHits = allDocs
+    const usernameHits = sourceDocs
       .filter((d) => {
         const data = d.data() || {};
         return typeof data.usernameLower === "string" && data.usernameLower.startsWith(qLower);
@@ -960,7 +986,7 @@ async function scanUsersFallback(params: {
         return ua !== ub ? compareAsc(ua, ub) : compareAsc(String(a.id), String(b.id));
       });
     const usernameIds = new Set(usernameHits.map((d) => String(d.id)));
-    const nameHits = allDocs
+    const nameHits = sourceDocs
       .filter((d) => {
         if (usernameIds.has(String(d.id))) return false;
         const data = d.data() || {};
@@ -974,7 +1000,7 @@ async function scanUsersFallback(params: {
       });
     matched = [...usernameHits, ...nameHits];
   } else {
-    matched = [...allDocs].sort((a, b) => {
+    matched = [...sourceDocs].sort((a, b) => {
       const da = a.data() || {};
       const dbData = b.data() || {};
       const la = String(da.lastActivity || da.updatedAt || "");
@@ -993,11 +1019,13 @@ async function scanUsersFallback(params: {
           type: cursorType,
           ...(qLower !== undefined && cursorType !== "user_fallback_list" ? { q: qLower } : {}),
           ...(isExplicitUsername ? { explicit: true } : {}),
+          ...(vipOnly ? { vipOnly: true } : {}),
           offset: offset + sliced.length,
         })
       : null,
     hasMore,
     total: cursorType === "user_fallback_multi" ? null : matched.length,
+    ...(vipCount !== undefined ? { vipCount } : {}),
   };
 }
 
@@ -1014,8 +1042,53 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
 
   const limit = Math.min(Math.max(options.limit || 50, 1), 100);
   const usersCol = db.collection(FIRESTORE_COLLECTIONS.USERS);
-
+  const vipOnly = Boolean(options.vipOnly);
   const q = options.query?.trim();
+
+  let vipCount: number | null = null;
+  try {
+    const vipSnap = await usersCol.where("publicPrivateAccess", "==", true).get();
+    vipCount = (vipSnap.docs || []).filter((d: any) => mapUserDoc(d).publicPrivateAccess === true).length;
+  } catch {
+    vipCount = null;
+  }
+
+  if (vipOnly) {
+    let offset = 0;
+    if (parsedCursor) {
+      if (
+        parsedCursor.type !== "user_fallback_list" ||
+        !parsedCursor.vipOnly ||
+        typeof parsedCursor.offset !== "number" ||
+        parsedCursor.offset < 0
+      ) {
+        throw new InvalidCursorError();
+      }
+      offset = parsedCursor.offset;
+    }
+    if (q && /^\d+$/.test(q)) {
+      const idDoc = await usersCol.doc(q).get();
+      if (idDoc.exists) {
+        const mapped = mapUserDoc(idDoc);
+        if (mapped.publicPrivateAccess) {
+          return { users: [mapped], nextCursor: null, hasMore: false, total: 1, vipCount };
+        }
+      }
+      return { users: [], nextCursor: null, hasMore: false, total: 0, vipCount };
+    }
+    const cleanQ = q ? q.toLowerCase().replace(/^@/, "") : undefined;
+    const isExplicit = Boolean(q && q.trim().startsWith("@"));
+    return scanUsersFallback({
+      usersCol,
+      limit,
+      offset,
+      qLower: cleanQ,
+      isExplicitUsername: isExplicit,
+      vipOnly: true,
+      vipCount,
+      cursorType: cleanQ ? (isExplicit ? "user_fallback_username" : "user_fallback_multi") : "user_fallback_list",
+    });
+  }
 
   // 1. Aniq Telegram raqamli ID bo'yicha qidiruv
   if (q && /^\d+$/.test(q)) {
@@ -1026,6 +1099,7 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
         nextCursor: null,
         hasMore: false,
         total: 1,
+        vipCount,
       };
     }
     return {
@@ -1033,6 +1107,7 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
       nextCursor: null,
       hasMore: false,
       total: 0,
+      vipCount,
     };
   }
 
@@ -1266,6 +1341,7 @@ export async function getUsersList(options: GetUsersOptions = {}): Promise<Users
       nextCursor,
       hasMore,
       total: totalCount,
+      vipCount,
     };
   } catch (err) {
     if (!isMissingFirestoreIndexError(err)) throw err;
