@@ -18,7 +18,7 @@ const navItems = [
   { href: "/broadcast", label: "Xabarnoma yuborish", icon: "📢", available: true },
   { href: "/results", label: "Natijalar & Reyting", icon: "🏆", available: true },
   { href: "/settings", label: "Sozlamalar", icon: "⚙️", available: true },
-  { href: "/quizzes", label: "Quizlar va testlar", icon: "🧪", available: false },
+  { href: "/quizzes", label: "Quizlar va testlar", icon: "🧪", available: true },
 ];
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {

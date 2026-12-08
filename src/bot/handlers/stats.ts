@@ -8,6 +8,7 @@ import {
   KursTrackId,
 } from "../../kurs/kursCatalog.js";
 import {
+  getGroupAggregateLeaderboard,
   getStudentProgressReport,
   isValidActivityTimestamp,
   ResultScope,
@@ -17,9 +18,11 @@ import {
 } from "../../kurs/progressService.js";
 import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
 import {
+  isKursQuizUnlocked,
   replyGroupDisabledOnce,
   replyPrivateNotParticipant,
   resolveTrackShell,
+  TrackAccessRestrictions,
 } from "../../shell/shell.js";
 import {
   editOrReplyMenu,
@@ -702,6 +705,44 @@ function resolveDisplayTracks(
   return enabled.length > 0 ? enabled : allowedTracks;
 }
 
+export function applyRestrictionsToStudentReport(
+  report: StudentProgressReport,
+  allowedQuizIdsByTrack?: TrackAccessRestrictions
+): StudentProgressReport {
+  if (!allowedQuizIdsByTrack) return report;
+
+  const filteredMatrix = report.moduleMatrix.filter((row) => {
+    if (row.private || row.group) return true;
+    return isKursQuizUnlocked(row.quizId, allowedQuizIdsByTrack);
+  });
+
+  const trackSummaries = report.trackSummaries.map((ts) => {
+    const rows = filteredMatrix.filter((r) => r.trackId === ts.trackId);
+    const totalActiveModules = rows.length;
+    const solvedPrivateCount = rows.filter((r) => Boolean(r.private)).length;
+    const solvedGroupCount = rows.filter((r) => Boolean(r.group)).length;
+    const solvedAnyCount = rows.filter((r) => Boolean(r.private || r.group)).length;
+    const passedCount = rows.filter((r) => Boolean(r.private?.passed || r.group?.passed)).length;
+    const completionPercent =
+      totalActiveModules > 0 ? Math.round((solvedAnyCount / totalActiveModules) * 100) : 0;
+    return {
+      ...ts,
+      totalActiveModules,
+      solvedPrivateCount,
+      solvedGroupCount,
+      solvedAnyCount,
+      passedCount,
+      completionPercent,
+    };
+  });
+
+  return {
+    ...report,
+    trackSummaries,
+    moduleMatrix: filteredMatrix,
+  };
+}
+
 /**
  * Telegramda /natijalar yoki /stat buyrug'ini qayta ishlash
  */
@@ -752,15 +793,75 @@ export async function handleMyStatsCommand(
     return;
   }
 
-  const [report, settings] = await Promise.all([
+  const [rawReport, settings] = await Promise.all([
     getStudentProgressReport(userId, { attemptsLimit: 200 }),
     getBotSettings(),
   ]);
+  const report = applyRestrictionsToStudentReport(rawReport, shell.allowedQuizIdsByTrack);
   const displayTracks = resolveDisplayTracks(shell.allowedTracks, settings);
   const payload = buildStatsHomePayload(report, displayTracks, settings);
   await ctx.reply(payload.text, {
     parse_mode: "HTML",
     reply_markup: payload.reply_markup,
+  });
+}
+
+/**
+ * Guruhlarda /reyting yoki /top buyrug'i — shu guruhda o'tkazilgan testlar bo'yicha Top-10 peshqadamlar
+ */
+export async function handleGroupLeaderboardCommand(ctx: Context): Promise<void> {
+  const chatId = ctx.chat?.id;
+  if (!chatId) return;
+
+  if (ctx.chat?.type === "private") {
+    await handleMyStatsCommand(ctx);
+    return;
+  }
+
+  const shell = await resolveTrackShell(ctx);
+  if (shell.shell === "yopiq") {
+    if (shell.reason === "group_disabled") {
+      await replyGroupDisabledOnce(ctx);
+    }
+    return;
+  }
+
+  const lb = await getGroupAggregateLeaderboard(chatId, 10);
+  const groupTitle = escapeHtml(((ctx.chat as any)?.title || "Guruh").trim());
+
+  const lines: string[] = [];
+  lines.push(`🏆 <b>${groupTitle} — Top-10 peshqadamlar</b>`);
+  if (shell.shell === "kurs" && shell.cohortLabel) {
+    lines.push(`📍 <i>Oqim: ${escapeHtml(shell.cohortLabel)}</i>`);
+  }
+  lines.push("");
+
+  if (lb.entries.length === 0) {
+    lines.push("Hozircha bu guruhda yakunlangan test natijalari yo‘q.");
+    lines.push("Birinchi testni boshlang va reytingda yetakchi bo‘ling!");
+  } else {
+    lines.push(
+      `📊 Jami o‘tkazilgan testlar: <b>${lb.totalSessions} ta</b> · Ishtirokchilar: <b>${lb.totalParticipants} nafar</b>`
+    );
+    lines.push("");
+    const medals = ["🥇", "🥈", "🥉"];
+    for (const row of lb.entries) {
+      const prefix = row.rank <= 3 ? medals[row.rank - 1] : `<b>${row.rank}.</b>`;
+      const nameStr = escapeHtml(trimLabel(row.firstName, 26));
+      lines.push(
+        `${prefix} <b>${nameStr}</b> — <b>${row.totalScore}</b> ball (${row.avgPercentage}% · ${row.attemptsCount} ta test)`
+      );
+    }
+  }
+
+  const keyboard =
+    shell.shell === "kurs"
+      ? [[{ text: "📚 Testlar menyusi", callback_data: "m:k:home:new" }]]
+      : [[{ text: "📢 Test kodlari", url: "https://t.me/jdaquizkod" }]];
+
+  await ctx.reply(lines.join("\n"), {
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: keyboard },
   });
 }
 
@@ -804,10 +905,11 @@ export async function handleStatsCallback(ctx: Context): Promise<void> {
     return;
   }
 
-  const [report, settings] = await Promise.all([
+  const [rawReport, settings] = await Promise.all([
     getStudentProgressReport(userId, { attemptsLimit: 200 }),
     getBotSettings(),
   ]);
+  const report = applyRestrictionsToStudentReport(rawReport, shell.allowedQuizIdsByTrack);
   const displayTracks = resolveDisplayTracks(shell.allowedTracks, settings);
   const preserveMessage = shouldPreservePreviousMessage(ctx, data);
   const sendPayload = async (payload: MenuMessagePayload) => {

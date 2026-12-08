@@ -74,6 +74,15 @@ interface ParticipantRankingRow {
   lastActivityAt: string | null;
 }
 
+interface CourseGroupSummary {
+  chatId: number;
+  title: string;
+  mode: string;
+  trackId: KursTrackId;
+  cohortLabel: string | null;
+  unlockedCount: number | null;
+}
+
 interface AnalyticsResponse {
   ok: boolean;
   error?: string;
@@ -87,6 +96,7 @@ interface AnalyticsResponse {
   difficultLessons: DifficultLessonRow[];
   passiveParticipants: PassiveParticipantRow[];
   participantRankings: ParticipantRankingRow[];
+  courseGroups?: CourseGroupSummary[];
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -121,8 +131,10 @@ export default function KursAnalitikaPage() {
 
   const [trackId, setTrackId] = useState<"all" | KursTrackId>("all");
   const [scope, setScope] = useState<"all" | ResultScope>("all");
+  const [selectedChatId, setSelectedChatId] = useState<string>("all");
   const [days, setDays] = useState<7 | 14 | 30>(14);
   const [passiveDays, setPassiveDays] = useState<3 | 5 | 7 | 14>(5);
+  const [urlInitialized, setUrlInitialized] = useState(false);
 
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +143,21 @@ export default function KursAnalitikaPage() {
 
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const qChat = sp.get("chatId");
+      const qTrack = sp.get("trackId");
+      if (qTrack === "k0_ch1" || qTrack === "k0_ch2" || qTrack === "org_0") {
+        setTrackId(qTrack);
+      }
+      if (qChat && /^-\d+$/.test(qChat.trim())) {
+        setSelectedChatId(qChat.trim());
+      }
+    }
+    setUrlInitialized(true);
+  }, []);
 
   const fetchAnalytics = useCallback(async () => {
     abortRef.current?.abort();
@@ -147,6 +174,9 @@ export default function KursAnalitikaPage() {
         days: String(days),
         passiveDays: String(passiveDays),
       });
+      if (selectedChatId !== "all") {
+        qs.set("chatId", selectedChatId);
+      }
       const res = await fetch(`/api/kurs/analitika?${qs.toString()}`, {
         cache: "no-store",
         signal: controller.signal,
@@ -175,15 +205,15 @@ export default function KursAnalitikaPage() {
         setLoading(false);
       }
     }
-  }, [trackId, scope, days, passiveDays, router]);
+  }, [trackId, scope, selectedChatId, days, passiveDays, router]);
 
   useEffect(() => {
-    if (!isReady) return;
+    if (!isReady || !urlInitialized) return;
     void fetchAnalytics();
     return () => {
       abortRef.current?.abort();
     };
-  }, [isReady, fetchAnalytics]);
+  }, [isReady, urlInitialized, fetchAnalytics]);
 
   const handleExportCsv = async (exportType: "summary" | "attempts") => {
     if (exporting !== null) return;
@@ -196,6 +226,9 @@ export default function KursAnalitikaPage() {
         scope,
         type: exportType,
       });
+      if (selectedChatId !== "all") {
+        qs.set("chatId", selectedChatId);
+      }
       const res = await fetch(`/api/kurs/eksport?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -315,7 +348,17 @@ export default function KursAnalitikaPage() {
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setTrackId(t.id)}
+                    onClick={() => {
+                      setTrackId(t.id);
+                      if (selectedChatId !== "all") {
+                        const found = (data?.courseGroups || []).find(
+                          (g) => String(g.chatId) === selectedChatId
+                        );
+                        if (found && found.trackId !== t.id) {
+                          setSelectedChatId("all");
+                        }
+                      }
+                    }}
                     className={`btn ${active ? "" : "btn-outline"}`}
                     style={
                       active
@@ -369,6 +412,29 @@ export default function KursAnalitikaPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: "0.35rem" }}>
+                  Guruh (Oqim) kesimi
+                </div>
+                <select
+                  className="form-input"
+                  value={selectedChatId}
+                  onChange={(e) => setSelectedChatId(e.target.value)}
+                  style={{ minWidth: "250px", padding: "0.35rem 0.65rem", fontSize: "0.82rem" }}
+                >
+                  <option value="all">🌐 Barcha kurs guruhlari va oqimlar</option>
+                  {(data?.courseGroups || [])
+                    .filter((g) => trackId === "all" || g.trackId === trackId)
+                    .map((g) => (
+                      <option key={g.chatId} value={String(g.chatId)}>
+                        {getTrackUiMeta(g.trackId).icon} {g.title}
+                        {g.cohortLabel ? ` (${g.cohortLabel})` : ""} —{" "}
+                        {g.unlockedCount === null ? "barchasi ochiq" : `${g.unlockedCount} ta test`}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>

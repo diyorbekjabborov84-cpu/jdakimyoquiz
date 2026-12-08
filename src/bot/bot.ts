@@ -3,6 +3,7 @@ import { handleStart } from "./handlers/start.js";
 import { handleHelp } from "./handlers/help.js";
 import {
   handleQuizCommand,
+  handleMenuCommand,
   handleQuizByIdCommand,
   handleStopQuizCommand,
   handleStopQuizCallback,
@@ -12,7 +13,7 @@ import {
   handleResumeCommand,
 } from "./handlers/quiz.js";
 import { handleMenuCallback } from "./handlers/menu.js";
-import { handleMyStatsCommand } from "./handlers/stats.js";
+import { handleMyStatsCommand, handleGroupLeaderboardCommand } from "./handlers/stats.js";
 import { handleInlineQuery } from "./handlers/inlineQuery.js";
 import { handlePollAnswer } from "./handlers/pollAnswer.js";
 import { handleMyChatMember, handleNewChatMembers } from "./handlers/groupWelcome.js";
@@ -43,8 +44,10 @@ export function createBot(token: string): Bot {
     };
 
   bot.command("start", cleanGroupCommand(handleStart));
+  bot.command(["menu", "darslar"], cleanGroupCommand(handleMenuCommand));
   bot.command("help", cleanGroupCommand(handleHelp));
   bot.command(["natijalar", "natijalarim", "stat", "stats"], cleanGroupCommand(handleMyStatsCommand));
+  bot.command(["reyting", "top"], cleanGroupCommand(handleGroupLeaderboardCommand));
   bot.command("resume", cleanGroupCommand(handleResumeCommand));
   bot.hears(/^\/(?:quiz|start)_([a-zA-Z0-9_]+)(?:@\w+)?(?:\s.*)?$/i, cleanGroupCommand(handleQuizByIdCommand));
   bot.command("quiz", cleanGroupCommand(handleQuizCommand));
@@ -76,4 +79,38 @@ export function createBot(token: string): Bot {
   });
 
   return bot;
+}
+
+/**
+ * Telegram chap pastki «Menu» tugmasida tushunarli o'zbekcha buyruqlarni chiqarish
+ */
+export async function syncBotCommands(api: Bot["api"]): Promise<void> {
+  if (!api || typeof api.setMyCommands !== "function") return;
+
+  const privateCommands = [
+    { command: "menu", description: "📚 Kurs darslari va testlar menyusi" },
+    { command: "natijalar", description: "📊 Mening natijalarim va o‘zlashtirish" },
+    { command: "resume", description: "▶️ Pauzadagi testni davom ettirish" },
+    { command: "stop", description: "⏹ Faol testni to‘xtatish" },
+    { command: "help", description: "📖 Qo‘llanma va qoidalar" },
+  ];
+
+  const groupCommands = [
+    { command: "menu", description: "📚 Testlar menyusi" },
+    { command: "reyting", description: "🏆 Guruh Top-10 peshqadamlari" },
+    { command: "resume", description: "▶️ Pauzadagi testni davom ettirish" },
+    { command: "help", description: "📖 Qo‘llanma va buyruqlar" },
+  ];
+
+  const groupAdminCommands = [
+    ...groupCommands,
+    { command: "stop", description: "⏹ Faol testni to‘xtatish (admin)" },
+  ];
+
+  await Promise.all([
+    api.setMyCommands(privateCommands, { scope: { type: "default" } }),
+    api.setMyCommands(privateCommands, { scope: { type: "all_private_chats" } }),
+    api.setMyCommands(groupCommands, { scope: { type: "all_group_chats" } }),
+    api.setMyCommands(groupAdminCommands, { scope: { type: "all_chat_administrators" } }),
+  ]);
 }

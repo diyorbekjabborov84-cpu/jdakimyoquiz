@@ -17,8 +17,17 @@ interface KursParticipant {
   manba?: "guruh" | "admin";
   bloklangan: boolean;
   tracks?: KursTrackId[];
+  cohortGroupId?: number | null;
   qoshilgan?: string;
   qoshilganVaqt?: string;
+}
+
+interface CourseGroupItem {
+  chatId: number;
+  title: string;
+  mode?: string;
+  cohortLabel?: string | null;
+  unlockedQuizIds?: string[] | null;
 }
 
 export default function KursIshtirokchilariPage() {
@@ -46,6 +55,8 @@ export default function KursIshtirokchilariPage() {
   const [newUserId, setNewUserId] = useState("");
   const [newIsm, setNewIsm] = useState("");
   const [newTracks, setNewTracks] = useState<KursTrackId[]>(["k0_ch1"]);
+  const [newCohortGroupId, setNewCohortGroupId] = useState<string>("");
+  const [courseGroups, setCourseGroups] = useState<CourseGroupItem[]>([]);
   const [adding, setAdding] = useState(false);
   const [actionUserId, setActionUserId] = useState<string | null>(null);
 
@@ -53,6 +64,7 @@ export default function KursIshtirokchilariPage() {
   const [editingItem, setEditingItem] = useState<KursParticipant | null>(null);
   const [editIsm, setEditIsm] = useState("");
   const [editTracks, setEditTracks] = useState<KursTrackId[]>(["k0_ch1"]);
+  const [editCohortGroupId, setEditCohortGroupId] = useState<string>("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -140,6 +152,23 @@ export default function KursIshtirokchilariPage() {
 
   useEffect(() => {
     if (!isReady) return;
+    fetch("/api/groups?limit=100")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.groups)) {
+          setCourseGroups(
+            d.groups.filter(
+              (g: any) =>
+                Number(g.chatId) < 0 &&
+                (g.mode === "kurs" ||
+                  g.mode === "kurs_k0_ch1" ||
+                  g.mode === "kurs_k0_ch2" ||
+                  g.mode === "kurs_org_0")
+            )
+          );
+        }
+      })
+      .catch(() => {});
 
     if (isInitialMount.current) {
       isInitialMount.current = false;
@@ -223,6 +252,7 @@ export default function KursIshtirokchilariPage() {
           userId: numId,
           ism: newIsm.trim() || undefined,
           tracks: newTracks,
+          cohortGroupId: newCohortGroupId ? Number(newCohortGroupId) : null,
         }),
       });
 
@@ -235,6 +265,7 @@ export default function KursIshtirokchilariPage() {
       if (res.ok && data?.ok) {
         setNewUserId("");
         setNewIsm("");
+        setNewCohortGroupId("");
         setSuccessMsg(`Ishtirokchi (${trimmedId}) muvaffaqiyatli qo'shildi.`);
         void fetchParticipants(searchTerm, trackFilter, null);
       } else {
@@ -254,6 +285,7 @@ export default function KursIshtirokchilariPage() {
     setEditTracks(
       Array.isArray(item.tracks) && item.tracks.length > 0 ? [...item.tracks] : ["k0_ch1"]
     );
+    setEditCohortGroupId(item.cohortGroupId ? String(item.cohortGroupId) : "");
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -277,6 +309,7 @@ export default function KursIshtirokchilariPage() {
         body: JSON.stringify({
           ism: editIsm.trim(),
           tracks: editTracks,
+          cohortGroupId: editCohortGroupId ? Number(editCohortGroupId) : null,
         }),
       });
       if (res.status === 401) {
@@ -289,12 +322,23 @@ export default function KursIshtirokchilariPage() {
           Array.isArray(data.participant?.tracks) && data.participant.tracks.length > 0
             ? data.participant.tracks
             : editTracks;
+        const nextCohort =
+          data.participant?.cohortGroupId !== undefined
+            ? data.participant.cohortGroupId
+            : editCohortGroupId
+            ? Number(editCohortGroupId)
+            : null;
         const staysInView = !trackFilter || updatedTracks.includes(trackFilter);
         setParticipants((prev) =>
           prev
             .map((p) =>
               String(p.userId) === userIdStr
-                ? { ...p, ism: data.participant?.ism ?? editIsm.trim(), tracks: updatedTracks }
+                ? {
+                    ...p,
+                    ism: data.participant?.ism ?? editIsm.trim(),
+                    tracks: updatedTracks,
+                    cohortGroupId: nextCohort,
+                  }
                 : p
             )
             .filter((p) => !trackFilter || (p.tracks || ["k0_ch1"]).includes(trackFilter))
@@ -469,7 +513,7 @@ export default function KursIshtirokchilariPage() {
                   />
                 </div>
 
-                <div style={{ flex: "1 1 240px" }}>
+                <div style={{ flex: "1 1 220px" }}>
                   <label className="form-label" htmlFor="newIsm">
                     Ism / Izoh (ixtiyoriy)
                   </label>
@@ -482,6 +526,27 @@ export default function KursIshtirokchilariPage() {
                     onChange={(e) => setNewIsm(e.target.value)}
                   />
                 </div>
+
+                {courseGroups.length > 0 && (
+                  <div style={{ flex: "1 1 230px" }}>
+                    <label className="form-label" htmlFor="newCohortSelect">
+                      Oqim guruhi (ixtiyoriy cheklov)
+                    </label>
+                    <select
+                      id="newCohortSelect"
+                      className="form-input"
+                      value={newCohortGroupId}
+                      onChange={(e) => setNewCohortGroupId(e.target.value)}
+                    >
+                      <option value="">🔓 Cheklovsiz (barcha darslar ochiq)</option>
+                      {courseGroups.map((g) => (
+                        <option key={g.chatId} value={String(g.chatId)}>
+                          {g.title} {g.cohortLabel ? `(${g.cohortLabel})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -641,6 +706,14 @@ export default function KursIshtirokchilariPage() {
                                 );
                               })}
                             </div>
+                            {item.cohortGroupId && (
+                              <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "3px" }}>
+                                🏷 Oqim:{" "}
+                                {courseGroups.find((g) => g.chatId === item.cohortGroupId)?.cohortLabel ||
+                                  courseGroups.find((g) => g.chatId === item.cohortGroupId)?.title ||
+                                  item.cohortGroupId}
+                              </div>
+                            )}
                           </td>
                           <td>
                             {item.bloklangan ? (
@@ -800,6 +873,27 @@ export default function KursIshtirokchilariPage() {
                   ))}
                 </div>
               </div>
+
+              {courseGroups.length > 0 && (
+                <div>
+                  <label className="form-label" htmlFor="editCohortSelect">
+                    Oqim guruhiga bog&apos;lash (ochiq darslar cheklovi)
+                  </label>
+                  <select
+                    id="editCohortSelect"
+                    className="form-input"
+                    value={editCohortGroupId}
+                    onChange={(e) => setEditCohortGroupId(e.target.value)}
+                  >
+                    <option value="">🔓 Cheklovsiz (barcha darslar ochiq)</option>
+                    {courseGroups.map((g) => (
+                      <option key={g.chatId} value={String(g.chatId)}>
+                        {g.title} {g.cohortLabel ? `(${g.cohortLabel})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
                 <button type="button" onClick={() => setEditingItem(null)} className="btn btn-outline">

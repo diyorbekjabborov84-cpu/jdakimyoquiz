@@ -25,6 +25,8 @@ export interface GroupRecord {
   type: string;
   status: "active" | "left" | "kicked" | "unknown";
   mode: GroupShellMode;
+  cohortLabel?: string | null;
+  unlockedQuizIds?: string[] | null;
   memberCount: number | null;
   lastActivity: string;
   updatedAt: string;
@@ -506,12 +508,21 @@ export async function getGroupsList(options: GetGroupsOptions = {}): Promise<Gro
   ]);
   const mapGroupDoc = (doc: any): GroupRecord => {
     const data = doc.data();
+    const cohortLabel =
+      typeof data.cohortLabel === "string" && data.cohortLabel.trim()
+        ? data.cohortLabel.trim()
+        : null;
+    const unlockedQuizIds = Array.isArray(data.unlockedQuizIds)
+      ? data.unlockedQuizIds.filter((x: unknown) => typeof x === "string" && x.trim())
+      : null;
     return {
       chatId: data.chatId ?? doc.id,
       title: data.title || "Nomsiz guruh",
       type: data.type || "group",
       status: data.status || "active",
       mode: isValidGroupMode(data.mode) ? data.mode : "asosiy",
+      cohortLabel,
+      unlockedQuizIds,
       memberCount: data.memberCount ?? null,
       lastActivity: data.lastActivity || data.updatedAt || "",
       updatedAt: data.updatedAt || "",

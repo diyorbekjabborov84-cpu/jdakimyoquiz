@@ -11,7 +11,16 @@ import {
   ALL_KURS_TRACK_IDS,
   KursTrackId,
   normalizeKursTracksArray,
+  parseKursQuizId,
 } from "../kurs/kursCatalog.js";
+
+export type TrackAccessRestrictions = Partial<Record<KursTrackId, string[] | null>>;
+
+export interface GroupAccessConfig {
+  mode: GroupShellMode;
+  cohortLabel: string | null;
+  unlockedQuizIds: string[] | null;
+}
 
 export type ShellResolution =
   | { shell: "asosiy" }
@@ -28,6 +37,9 @@ export type TrackShellResolution =
       context: "group" | "private";
       trackId: KursTrackId;
       allowedTracks: KursTrackId[];
+      allowedQuizIdsByTrack?: TrackAccessRestrictions;
+      cohortLabel?: string | null;
+      memberGroupChatIds?: number[];
     }
   | {
       shell: "yopiq";
@@ -41,19 +53,69 @@ export interface KursParticipantRecord {
   qoshgan: string;
   bloklangan: boolean;
   tracks: KursTrackId[];
+  cohortGroupId?: number | null;
+  unlockedQuizIds?: string[] | null;
   updatedAt?: string;
+}
+
+export function normalizeUnlockedQuizIds(
+  raw: unknown,
+  filterTrackId?: KursTrackId
+): string[] | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const parsed = parseKursQuizId(item.trim());
+    if (!parsed) continue;
+    if (filterTrackId && parsed.trackId !== filterTrackId) continue;
+    if (!seen.has(parsed.quizId)) {
+      seen.add(parsed.quizId);
+      out.push(parsed.quizId);
+    }
+  }
+  return out;
+}
+
+export function isKursQuizUnlocked(
+  rawQuizId: string,
+  allowedQuizIdsByTrack?: TrackAccessRestrictions
+): boolean {
+  if (!allowedQuizIdsByTrack) return true;
+  const parsed = parseKursQuizId(rawQuizId);
+  if (!parsed) return true;
+  const trackRestriction = allowedQuizIdsByTrack[parsed.trackId];
+  if (trackRestriction === null || trackRestriction === undefined) {
+    return true;
+  }
+  return trackRestriction.includes(parsed.quizId);
+}
+
+export function filterUnlockedKursLessons<
+  T extends { quizId: string; trackId: KursTrackId },
+>(lessons: T[], allowedQuizIdsByTrack?: TrackAccessRestrictions): T[] {
+  if (!allowedQuizIdsByTrack) return lessons;
+  return lessons.filter((item) => isKursQuizUnlocked(item.quizId, allowedQuizIdsByTrack));
 }
 
 const GROUP_MODE_CACHE_TTL_MS = 60_000; // 60 soniya
 const PARTICIPANT_CACHE_TTL_MS = 10 * 60_000; // 10 daqiqa
 const CHECK_ERROR_CACHE_TTL_MS = 30_000; // 30 soniya (vaqtinchalik xatolar uchun)
 
-const groupModeCache = new Map<number, { mode: GroupShellMode; expiresAt: number }>();
+const groupModeCache = new Map<number, { config: GroupAccessConfig; expiresAt: number }>();
 const participantCache = new Map<
   number,
   {
     status: "participant" | "not_participant" | "blocked" | "check_error";
     tracks: KursTrackId[];
+    allowedQuizIdsByTrack: TrackAccessRestrictions;
+    memberGroupChatIds: number[];
     expiresAt: number;
   }
 >();
@@ -64,7 +126,7 @@ const disabledNoticeSentGroups = new Set<number>();
 const loggedDeadKursGroups = new Set<number>();
 
 // Lokal/test muhiti uchun xotiradagi zaxira
-const memoryGroupModes = new Map<number, GroupShellMode>();
+const memoryGroupConfigs = new Map<number, GroupAccessConfig>();
 const memoryParticipants = new Map<number, KursParticipantRecord>();
 
 const KURS_GROUP_MODES: readonly GroupShellMode[] = [
@@ -84,7 +146,7 @@ export function invalidateGroupModeCache(chatId?: number): void {
     disabledNoticeSentGroups.clear();
     loggedDeadKursGroups.clear();
   }
-  // Guruh rejimi o'zgarganda kurs guruhlari ro'yxati o'zgarishi mumkin, shuning uchun ishtirokchi keshini ham tozalaymiz
+  // Guruh rejimi yoki ochiq testlari o'zgarganda ishtirokchi keshini ham tozalaymiz
   participantCache.clear();
 }
 
@@ -101,52 +163,130 @@ export function resetShellStateForTest(): void {
   participantCache.clear();
   disabledNoticeSentGroups.clear();
   loggedDeadKursGroups.clear();
-  memoryGroupModes.clear();
+  memoryGroupConfigs.clear();
   memoryParticipants.clear();
 }
 
-export async function getGroupShellMode(chatId: number): Promise<GroupShellMode> {
+export async function getGroupAccessConfig(chatId: number): Promise<GroupAccessConfig> {
   const now = Date.now();
   const cached = groupModeCache.get(chatId);
   if (cached && now < cached.expiresAt) {
-    return cached.mode;
+    return {
+      mode: cached.config.mode,
+      cohortLabel: cached.config.cohortLabel,
+      unlockedQuizIds: cached.config.unlockedQuizIds
+        ? [...cached.config.unlockedQuizIds]
+        : null,
+    };
   }
 
   const db = getFirestoreDb();
   if (!db) {
-    const memMode = memoryGroupModes.get(chatId);
-    if (memMode) {
-      groupModeCache.set(chatId, { mode: memMode, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
-      return memMode;
+    const memCfg = memoryGroupConfigs.get(chatId);
+    if (memCfg) {
+      groupModeCache.set(chatId, { config: memCfg, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
+      return {
+        mode: memCfg.mode,
+        cohortLabel: memCfg.cohortLabel,
+        unlockedQuizIds: memCfg.unlockedQuizIds ? [...memCfg.unlockedQuizIds] : null,
+      };
     }
     const settings = await getBotSettings();
-    const fallbackMode: GroupShellMode = settings.defaultGroupMode || "asosiy";
-    groupModeCache.set(chatId, { mode: fallbackMode, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
-    return fallbackMode;
+    const fallbackConfig: GroupAccessConfig = {
+      mode: settings.defaultGroupMode || "asosiy",
+      cohortLabel: null,
+      unlockedQuizIds: null,
+    };
+    groupModeCache.set(chatId, { config: fallbackConfig, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
+    return fallbackConfig;
   }
 
   const docSnap = await db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc(String(chatId)).get();
   if (!docSnap.exists) {
     const settings = await getBotSettings();
-    const defaultMode: GroupShellMode = settings.defaultGroupMode || "asosiy";
-    groupModeCache.set(chatId, { mode: defaultMode, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
-    return defaultMode;
+    const defaultConfig: GroupAccessConfig = {
+      mode: settings.defaultGroupMode || "asosiy",
+      cohortLabel: null,
+      unlockedQuizIds: null,
+    };
+    groupModeCache.set(chatId, { config: defaultConfig, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
+    return defaultConfig;
   }
 
   const data = docSnap.data() || {};
   const mode: GroupShellMode = isValidGroupMode(data.mode) ? data.mode : "asosiy";
-  groupModeCache.set(chatId, { mode, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
-  return mode;
+  const trackId = resolveTrackIdFromGroupMode(mode) ?? undefined;
+  const cohortLabel =
+    typeof data.cohortLabel === "string" && data.cohortLabel.trim()
+      ? data.cohortLabel.trim().slice(0, 80)
+      : null;
+  const unlockedQuizIds = Array.isArray(data.unlockedQuizIds)
+    ? normalizeUnlockedQuizIds(data.unlockedQuizIds, trackId)
+    : null;
+  const config: GroupAccessConfig = { mode, cohortLabel, unlockedQuizIds };
+  groupModeCache.set(chatId, { config, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
+  return {
+    mode,
+    cohortLabel,
+    unlockedQuizIds: unlockedQuizIds ? [...unlockedQuizIds] : null,
+  };
 }
 
-export async function setGroupShellMode(
+export async function getGroupShellMode(chatId: number): Promise<GroupShellMode> {
+  const cfg = await getGroupAccessConfig(chatId);
+  return cfg.mode;
+}
+
+export async function setGroupAccessConfig(
   chatId: number,
-  mode: GroupShellMode
-): Promise<{ chatId: number; mode: GroupShellMode; updatedAt: string }> {
-  if (!isValidGroupMode(mode)) {
+  patch: {
+    mode?: GroupShellMode;
+    cohortLabel?: string | null;
+    unlockedQuizIds?: string[] | null;
+  }
+): Promise<{
+  chatId: number;
+  mode: GroupShellMode;
+  cohortLabel: string | null;
+  unlockedQuizIds: string[] | null;
+  updatedAt: string;
+}> {
+  if (patch.mode !== undefined && !isValidGroupMode(patch.mode)) {
     throw new Error(
       "Noto'g'ri mode qiymati. Ruxsat etilgan: 'asosiy' | 'kurs' | 'kurs_k0_ch1' | 'kurs_k0_ch2' | 'kurs_org_0' | 'ochiq_emas'."
     );
+  }
+
+  const existing = await getGroupAccessConfig(chatId).catch(() => ({
+    mode: "asosiy" as GroupShellMode,
+    cohortLabel: null,
+    unlockedQuizIds: null,
+  }));
+
+  const nextMode: GroupShellMode = patch.mode !== undefined ? patch.mode : existing.mode;
+  const nextTrack = resolveTrackIdFromGroupMode(nextMode);
+  const prevTrack = resolveTrackIdFromGroupMode(existing.mode);
+
+  const nextCohortLabel =
+    patch.cohortLabel !== undefined
+      ? typeof patch.cohortLabel === "string" && patch.cohortLabel.trim()
+        ? patch.cohortLabel.trim().slice(0, 80)
+        : null
+      : existing.cohortLabel;
+
+  let nextUnlockedQuizIds: string[] | null;
+  if (!nextTrack) {
+    nextUnlockedQuizIds = null;
+  } else if (patch.unlockedQuizIds !== undefined) {
+    nextUnlockedQuizIds =
+      patch.unlockedQuizIds === null
+        ? null
+        : normalizeUnlockedQuizIds(patch.unlockedQuizIds, nextTrack);
+  } else if (prevTrack && prevTrack !== nextTrack) {
+    // Boshqa kurs bo'limiga o'tkazilganda eski bo'lim testlari bilan qulflanib qolmasligi uchun ochiq holatga qaytadi
+    nextUnlockedQuizIds = null;
+  } else {
+    nextUnlockedQuizIds = existing.unlockedQuizIds;
   }
 
   const updatedAt = new Date().toISOString();
@@ -158,18 +298,43 @@ export async function setGroupShellMode(
       .set(
         {
           chatId,
-          mode,
+          mode: nextMode,
+          cohortLabel: nextCohortLabel,
+          unlockedQuizIds: nextUnlockedQuizIds,
           updatedAt,
         },
         { merge: true }
       );
   } else {
-    memoryGroupModes.set(chatId, mode);
+    memoryGroupConfigs.set(chatId, {
+      mode: nextMode,
+      cohortLabel: nextCohortLabel,
+      unlockedQuizIds: nextUnlockedQuizIds ? [...nextUnlockedQuizIds] : null,
+    });
   }
 
+  const savedConfig: GroupAccessConfig = {
+    mode: nextMode,
+    cohortLabel: nextCohortLabel,
+    unlockedQuizIds: nextUnlockedQuizIds ? [...nextUnlockedQuizIds] : null,
+  };
   invalidateGroupModeCache(chatId);
-  groupModeCache.set(chatId, { mode, expiresAt: Date.now() + GROUP_MODE_CACHE_TTL_MS });
-  return { chatId, mode, updatedAt };
+  groupModeCache.set(chatId, { config: savedConfig, expiresAt: Date.now() + GROUP_MODE_CACHE_TTL_MS });
+  return {
+    chatId,
+    mode: nextMode,
+    cohortLabel: nextCohortLabel,
+    unlockedQuizIds: nextUnlockedQuizIds ? [...nextUnlockedQuizIds] : null,
+    updatedAt,
+  };
+}
+
+export async function setGroupShellMode(
+  chatId: number,
+  mode: GroupShellMode
+): Promise<{ chatId: number; mode: GroupShellMode; updatedAt: string }> {
+  const res = await setGroupAccessConfig(chatId, { mode });
+  return { chatId: res.chatId, mode: res.mode, updatedAt: res.updatedAt };
 }
 
 function isActiveChatMemberStatus(member: any): boolean {
@@ -204,19 +369,31 @@ function classifyDeadGroupError(err: any): "kicked" | "left" | "unknown" | null 
   return null;
 }
 
-async function getKursGroupsByTrack(): Promise<Map<KursTrackId, number[]>> {
-  const byTrack = new Map<KursTrackId, number[]>();
-  const add = (trackId: KursTrackId, chatId: number) => {
-    const arr = byTrack.get(trackId) ?? [];
-    if (!arr.includes(chatId)) arr.push(chatId);
-    byTrack.set(trackId, arr);
+interface KursGroupEntry {
+  chatId: number;
+  trackId: KursTrackId;
+  unlockedQuizIds: string[] | null;
+}
+
+async function getKursGroupsByTrack(): Promise<Map<KursTrackId, KursGroupEntry[]>> {
+  const byTrack = new Map<KursTrackId, KursGroupEntry[]>();
+  const add = (entry: KursGroupEntry) => {
+    const arr = byTrack.get(entry.trackId) ?? [];
+    if (!arr.some((x) => x.chatId === entry.chatId)) arr.push(entry);
+    byTrack.set(entry.trackId, arr);
   };
 
   const db = getFirestoreDb();
   if (!db) {
-    for (const [chatId, mode] of memoryGroupModes.entries()) {
-      const trackId = resolveTrackIdFromGroupMode(mode);
-      if (trackId) add(trackId, chatId);
+    for (const [chatId, cfg] of memoryGroupConfigs.entries()) {
+      const trackId = resolveTrackIdFromGroupMode(cfg.mode);
+      if (trackId) {
+        add({
+          chatId,
+          trackId,
+          unlockedQuizIds: cfg.unlockedQuizIds ? [...cfg.unlockedQuizIds] : null,
+        });
+      }
     }
     return byTrack;
   }
@@ -236,7 +413,10 @@ async function getKursGroupsByTrack(): Promise<Map<KursTrackId, number[]>> {
       const trackId = resolveTrackIdFromGroupMode(data.mode);
       const id = Number(data.chatId ?? doc.id);
       if (trackId && Number.isFinite(id) && id < 0) {
-        add(trackId, id);
+        const unlockedQuizIds = Array.isArray(data.unlockedQuizIds)
+          ? normalizeUnlockedQuizIds(data.unlockedQuizIds, trackId)
+          : null;
+        add({ chatId: id, trackId, unlockedQuizIds });
       }
     }
   }
@@ -247,6 +427,12 @@ async function getKursGroupsByTrack(): Promise<Map<KursTrackId, number[]>> {
 function parseParticipantRecord(userId: number, d: Record<string, any>): KursParticipantRecord {
   const tracks =
     d.tracks !== undefined ? normalizeKursTracksArray(d.tracks, []) : (["k0_ch1"] as KursTrackId[]);
+  const rawCohort = d.cohortGroupId !== undefined && d.cohortGroupId !== null ? Number(d.cohortGroupId) : null;
+  const cohortGroupId =
+    rawCohort !== null && Number.isInteger(rawCohort) && rawCohort < 0 ? rawCohort : null;
+  const unlockedQuizIds = Array.isArray(d.unlockedQuizIds)
+    ? normalizeUnlockedQuizIds(d.unlockedQuizIds)
+    : null;
   return {
     userId: Number(d.userId ?? userId),
     ism: typeof d.ism === "string" ? d.ism : "",
@@ -254,8 +440,44 @@ function parseParticipantRecord(userId: number, d: Record<string, any>): KursPar
     qoshgan: typeof d.qoshgan === "string" ? d.qoshgan : "admin",
     bloklangan: Boolean(d.bloklangan),
     tracks,
+    ...(cohortGroupId !== null ? { cohortGroupId } : {}),
+    ...(unlockedQuizIds !== null ? { unlockedQuizIds } : {}),
     updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : undefined,
   };
+}
+
+function mergeTrackRestriction(
+  map: TrackAccessRestrictions,
+  trackId: KursTrackId,
+  incoming: string[] | null
+): void {
+  if (incoming === null) {
+    map[trackId] = null;
+    return;
+  }
+  const current = map[trackId];
+  if (current === null) {
+    // Allaqachon cheklovsiz ruxsati bor
+    return;
+  }
+  const filtered = incoming.filter((qid) => parseKursQuizId(qid)?.trackId === trackId);
+  if (current === undefined) {
+    map[trackId] = [...filtered];
+    return;
+  }
+  const merged = new Set<string>([...current, ...filtered]);
+  map[trackId] = Array.from(merged);
+}
+
+function cloneRestrictions(src: TrackAccessRestrictions): TrackAccessRestrictions {
+  const out: TrackAccessRestrictions = {};
+  for (const key of ALL_KURS_TRACK_IDS) {
+    if (key in src) {
+      const val = src[key];
+      out[key] = Array.isArray(val) ? [...val] : val ?? null;
+    }
+  }
+  return out;
 }
 
 export async function resolvePrivateTrackAccess(
@@ -264,11 +486,18 @@ export async function resolvePrivateTrackAccess(
 ): Promise<{
   status: "participant" | "not_participant" | "blocked" | "check_error";
   tracks: KursTrackId[];
+  allowedQuizIdsByTrack: TrackAccessRestrictions;
+  memberGroupChatIds: number[];
 }> {
   const now = Date.now();
   const cached = participantCache.get(userId);
   if (cached && now < cached.expiresAt) {
-    return { status: cached.status, tracks: [...cached.tracks] };
+    return {
+      status: cached.status,
+      tracks: [...cached.tracks],
+      allowedQuizIdsByTrack: cloneRestrictions(cached.allowedQuizIdsByTrack),
+      memberGroupChatIds: [...cached.memberGroupChatIds],
+    };
   }
 
   const db = getFirestoreDb();
@@ -276,12 +505,21 @@ export async function resolvePrivateTrackAccess(
     participantCache.set(userId, {
       status: "check_error",
       tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return { status: "check_error", tracks: [] };
+    return {
+      status: "check_error",
+      tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
+    };
   }
 
   const grantedTracks = new Set<KursTrackId>();
+  const allowedQuizIdsByTrack: TrackAccessRestrictions = {};
+  const memberGroupChatIds: number[] = [];
 
   // 1-qadam: kurs_ishtirokchilari/{userId} ni tekshirish (bloklangan: true barcha kurslardan bloklaydi!)
   try {
@@ -306,12 +544,37 @@ export async function resolvePrivateTrackAccess(
         participantCache.set(userId, {
           status: "blocked",
           tracks: [],
+          allowedQuizIdsByTrack: {},
+          memberGroupChatIds: [],
           expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
         });
-        return { status: "blocked", tracks: [] };
+        return {
+          status: "blocked",
+          tracks: [],
+          allowedQuizIdsByTrack: {},
+          memberGroupChatIds: [],
+        };
       }
+
+      let cohortRestrictionByTrack: TrackAccessRestrictions | null = null;
+      if (record.cohortGroupId) {
+        memberGroupChatIds.push(record.cohortGroupId);
+        const cohortCfg = await getGroupAccessConfig(record.cohortGroupId).catch(() => null);
+        const cohortTrack = cohortCfg ? resolveTrackIdFromGroupMode(cohortCfg.mode) : null;
+        if (cohortCfg && cohortTrack && Array.isArray(cohortCfg.unlockedQuizIds)) {
+          cohortRestrictionByTrack = { [cohortTrack]: cohortCfg.unlockedQuizIds };
+        }
+      }
+
       for (const tr of record.tracks) {
         grantedTracks.add(tr);
+        if (Array.isArray(record.unlockedQuizIds)) {
+          mergeTrackRestriction(allowedQuizIdsByTrack, tr, record.unlockedQuizIds);
+        } else if (cohortRestrictionByTrack && tr in cohortRestrictionByTrack) {
+          mergeTrackRestriction(allowedQuizIdsByTrack, tr, cohortRestrictionByTrack[tr] ?? null);
+        } else {
+          mergeTrackRestriction(allowedQuizIdsByTrack, tr, null);
+        }
       }
     }
   } catch (err) {
@@ -319,45 +582,80 @@ export async function resolvePrivateTrackAccess(
     participantCache.set(userId, {
       status: "check_error",
       tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return { status: "check_error", tracks: [] };
+    return {
+      status: "check_error",
+      tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
+    };
   }
 
-  // Agar foydalanuvchi barcha mavjud tracklarga allaqachon ega bo'lsa, Telegram API chaqiruvisiz qaytaramiz
-  const missingTracks = ALL_KURS_TRACK_IDS.filter((id) => !grantedTracks.has(id));
-  if (missingTracks.length === 0) {
+  // Agar foydalanuvchi barcha mavjud tracklarga cheklovsiz ega bo'lsa, Telegram API chaqiruvisiz qaytaramiz
+  const tracksNeedingGroupCheck = ALL_KURS_TRACK_IDS.filter(
+    (id) => !grantedTracks.has(id) || allowedQuizIdsByTrack[id] !== null
+  );
+  if (tracksNeedingGroupCheck.length === 0) {
     const tracks = ALL_KURS_TRACK_IDS.filter((id) => grantedTracks.has(id));
     participantCache.set(userId, {
       status: "participant",
       tracks,
+      allowedQuizIdsByTrack: cloneRestrictions(allowedQuizIdsByTrack),
+      memberGroupChatIds: [...memberGroupChatIds],
       expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
     });
-    return { status: "participant", tracks };
+    return {
+      status: "participant",
+      tracks,
+      allowedQuizIdsByTrack: cloneRestrictions(allowedQuizIdsByTrack),
+      memberGroupChatIds: [...memberGroupChatIds],
+    };
   }
 
-  // 2-qadam: Yetishmagan tracklar uchun yopiq guruhlarda getChatMember orqali a'zolikni tekshirish
-  let groupsByTrack: Map<KursTrackId, number[]>;
+  // 2-qadam: Yetishmagan yoki cheklangan tracklar uchun yopiq guruhlarda getChatMember orqali a'zolikni tekshirish
+  let groupsByTrack: Map<KursTrackId, KursGroupEntry[]>;
   try {
     groupsByTrack = await getKursGroupsByTrack();
   } catch (err) {
     console.error(`[Shell] Kurs guruhlarini olishda xatolik (userId: ${userId}):`, err);
     if (grantedTracks.size > 0) {
       const tracks = ALL_KURS_TRACK_IDS.filter((id) => grantedTracks.has(id));
-      return { status: "participant", tracks };
+      return {
+        status: "participant",
+        tracks,
+        allowedQuizIdsByTrack: cloneRestrictions(allowedQuizIdsByTrack),
+        memberGroupChatIds: [...memberGroupChatIds],
+      };
     }
     participantCache.set(userId, {
       status: "check_error",
       tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return { status: "check_error", tracks: [] };
+    return {
+      status: "check_error",
+      tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
+    };
   }
 
   let hadApiError = false;
-  for (const trackId of missingTracks) {
-    const groupIds = groupsByTrack.get(trackId) ?? [];
-    for (const groupChatId of groupIds) {
+  for (const trackId of tracksNeedingGroupCheck) {
+    const groupEntries = groupsByTrack.get(trackId) ?? [];
+    // Cheklovsiz (null) guruhlarni oldin tekshirsak, a'zo bo'lsa birinchi urinishdayoq break qiladi!
+    const orderedEntries = [...groupEntries].sort((a, b) => {
+      const aUnlim = a.unlockedQuizIds === null ? 0 : 1;
+      const bUnlim = b.unlockedQuizIds === null ? 0 : 1;
+      return aUnlim - bUnlim;
+    });
+    for (const entry of orderedEntries) {
+      const groupChatId = entry.chatId;
       try {
         if (typeof ctx.api?.getChatMember !== "function") {
           hadApiError = true;
@@ -366,7 +664,13 @@ export async function resolvePrivateTrackAccess(
         const member = await ctx.api.getChatMember(groupChatId, userId);
         if (isActiveChatMemberStatus(member)) {
           grantedTracks.add(trackId);
-          break;
+          if (!memberGroupChatIds.includes(groupChatId)) {
+            memberGroupChatIds.push(groupChatId);
+          }
+          mergeTrackRestriction(allowedQuizIdsByTrack, trackId, entry.unlockedQuizIds);
+          if (allowedQuizIdsByTrack[trackId] === null) {
+            break;
+          }
         }
       } catch (err: any) {
         const desc = String(err?.description || err?.message || "").toLowerCase();
@@ -419,26 +723,47 @@ export async function resolvePrivateTrackAccess(
     participantCache.set(userId, {
       status: "participant",
       tracks,
+      allowedQuizIdsByTrack: cloneRestrictions(allowedQuizIdsByTrack),
+      memberGroupChatIds: [...memberGroupChatIds],
       expiresAt: now + (hadApiError ? CHECK_ERROR_CACHE_TTL_MS : PARTICIPANT_CACHE_TTL_MS),
     });
-    return { status: "participant", tracks };
+    return {
+      status: "participant",
+      tracks,
+      allowedQuizIdsByTrack: cloneRestrictions(allowedQuizIdsByTrack),
+      memberGroupChatIds: [...memberGroupChatIds],
+    };
   }
 
   if (hadApiError) {
     participantCache.set(userId, {
       status: "check_error",
       tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
       expiresAt: now + CHECK_ERROR_CACHE_TTL_MS,
     });
-    return { status: "check_error", tracks: [] };
+    return {
+      status: "check_error",
+      tracks: [],
+      allowedQuizIdsByTrack: {},
+      memberGroupChatIds: [],
+    };
   }
 
   participantCache.set(userId, {
     status: "not_participant",
     tracks: [],
+    allowedQuizIdsByTrack: {},
+    memberGroupChatIds: [],
     expiresAt: now + PARTICIPANT_CACHE_TTL_MS,
   });
-  return { status: "not_participant", tracks: [] };
+  return {
+    status: "not_participant",
+    tracks: [],
+    allowedQuizIdsByTrack: {},
+    memberGroupChatIds: [],
+  };
 }
 
 export async function checkPrivateKursParticipation(
@@ -453,27 +778,47 @@ export async function checkPrivateKursParticipation(
  * Inline query (@jdakimyoquizbot ...) uchun foydalanuvchiga ruxsat etilgan kurs bo'limlari.
  * Fail-closed: xatolik bo'lsa [] qaytaradi.
  */
+export async function getUserKursAccessInInlineQuery(
+  ctx: Context,
+  userId?: number,
+  adminTelegramId?: string
+): Promise<{
+  allowedTracks: KursTrackId[];
+  allowedQuizIdsByTrack: TrackAccessRestrictions;
+}> {
+  if (!userId || !Number.isInteger(userId) || userId <= 0) {
+    return { allowedTracks: [], allowedQuizIdsByTrack: {} };
+  }
+
+  const configuredAdminId = (adminTelegramId ?? process.env.ADMIN_TELEGRAM_ID ?? "").trim();
+  if (configuredAdminId && String(userId) === configuredAdminId) {
+    const unlimited: TrackAccessRestrictions = {};
+    for (const tr of ALL_KURS_TRACK_IDS) unlimited[tr] = null;
+    return { allowedTracks: [...ALL_KURS_TRACK_IDS], allowedQuizIdsByTrack: unlimited };
+  }
+
+  try {
+    const res = await resolvePrivateTrackAccess(ctx, userId);
+    if (res.status !== "participant") {
+      return { allowedTracks: [], allowedQuizIdsByTrack: {} };
+    }
+    return {
+      allowedTracks: res.tracks,
+      allowedQuizIdsByTrack: res.allowedQuizIdsByTrack,
+    };
+  } catch (err) {
+    console.error(`[Shell] Inline query ruxsat tekshiruvida xatolik (userId: ${userId}):`, err);
+    return { allowedTracks: [], allowedQuizIdsByTrack: {} };
+  }
+}
+
 export async function getUserAllowedKursTracksInInlineQuery(
   ctx: Context,
   userId?: number,
   adminTelegramId?: string
 ): Promise<KursTrackId[]> {
-  if (!userId || !Number.isInteger(userId) || userId <= 0) {
-    return [];
-  }
-
-  const configuredAdminId = (adminTelegramId ?? process.env.ADMIN_TELEGRAM_ID ?? "").trim();
-  if (configuredAdminId && String(userId) === configuredAdminId) {
-    return [...ALL_KURS_TRACK_IDS];
-  }
-
-  try {
-    const res = await resolvePrivateTrackAccess(ctx, userId);
-    return res.status === "participant" ? res.tracks : [];
-  } catch (err) {
-    console.error(`[Shell] Inline query ruxsat tekshiruvida xatolik (userId: ${userId}):`, err);
-    return [];
-  }
+  const res = await getUserKursAccessInInlineQuery(ctx, userId, adminTelegramId);
+  return res.allowedTracks;
 }
 
 /**
@@ -502,17 +847,22 @@ export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolut
       return { shell: "asosiy" };
     }
     try {
-      const mode = await getGroupShellMode(chatId);
-      const trackId = resolveTrackIdFromGroupMode(mode);
+      const cfg = await getGroupAccessConfig(chatId);
+      const trackId = resolveTrackIdFromGroupMode(cfg.mode);
       if (trackId) {
+        const hasRestriction = Array.isArray(cfg.unlockedQuizIds);
         return {
           shell: "kurs",
           context: "group",
           trackId,
           allowedTracks: [trackId],
+          ...(hasRestriction
+            ? { allowedQuizIdsByTrack: { [trackId]: [...cfg.unlockedQuizIds!] } }
+            : {}),
+          ...(cfg.cohortLabel ? { cohortLabel: cfg.cohortLabel } : {}),
         };
       }
-      if (mode === "ochiq_emas") {
+      if (cfg.mode === "ochiq_emas") {
         return { shell: "yopiq", reason: "group_disabled" };
       }
       return { shell: "asosiy" };
@@ -529,11 +879,15 @@ export async function resolveTrackShell(ctx: Context): Promise<TrackShellResolut
     }
     const access = await resolvePrivateTrackAccess(ctx, userId);
     if (access.status === "participant" && access.tracks.length > 0) {
+      const hasAnyRestriction = Object.values(access.allowedQuizIdsByTrack).some((v) =>
+        Array.isArray(v)
+      );
       return {
         shell: "kurs",
         context: "private",
         trackId: access.tracks[0],
         allowedTracks: access.tracks,
+        ...(hasAnyRestriction ? { allowedQuizIdsByTrack: access.allowedQuizIdsByTrack } : {}),
       };
     }
     return {
@@ -700,6 +1054,8 @@ export async function addKursParticipant(params: {
   ism?: string;
   qoshgan?: string;
   tracks?: KursTrackId[];
+  cohortGroupId?: number | null;
+  unlockedQuizIds?: string[] | null;
 }): Promise<KursParticipantRecord> {
   const userId = Number(params.userId);
   if (!Number.isInteger(userId) || userId <= 0) {
@@ -708,6 +1064,15 @@ export async function addKursParticipant(params: {
 
   const ism = typeof params.ism === "string" ? params.ism.trim().slice(0, 120) : "";
   const tracks = normalizeKursTracksArray(params.tracks, ["k0_ch1"]);
+  const rawCohort =
+    params.cohortGroupId !== undefined && params.cohortGroupId !== null
+      ? Number(params.cohortGroupId)
+      : null;
+  const cohortGroupId =
+    rawCohort !== null && Number.isInteger(rawCohort) && rawCohort < 0 ? rawCohort : null;
+  const unlockedQuizIds = Array.isArray(params.unlockedQuizIds)
+    ? normalizeUnlockedQuizIds(params.unlockedQuizIds)
+    : null;
   const nowIso = new Date().toISOString();
 
   const record: KursParticipantRecord = {
@@ -717,6 +1082,8 @@ export async function addKursParticipant(params: {
     qoshgan: params.qoshgan || "admin",
     bloklangan: false,
     tracks,
+    ...(cohortGroupId !== null ? { cohortGroupId } : {}),
+    ...(unlockedQuizIds !== null ? { unlockedQuizIds } : {}),
     updatedAt: nowIso,
   };
 
@@ -725,7 +1092,14 @@ export async function addKursParticipant(params: {
     await db
       .collection(FIRESTORE_COLLECTIONS.KURS_PARTICIPANTS)
       .doc(String(userId))
-      .set(record, { merge: true });
+      .set(
+        {
+          ...record,
+          cohortGroupId,
+          unlockedQuizIds,
+        },
+        { merge: true }
+      );
   } else {
     memoryParticipants.set(userId, record);
   }
@@ -736,7 +1110,13 @@ export async function addKursParticipant(params: {
 
 export async function updateKursParticipant(
   userId: number,
-  patch: { bloklangan?: boolean; tracks?: KursTrackId[]; ism?: string }
+  patch: {
+    bloklangan?: boolean;
+    tracks?: KursTrackId[];
+    ism?: string;
+    cohortGroupId?: number | null;
+    unlockedQuizIds?: string[] | null;
+  }
 ): Promise<KursParticipantRecord> {
   const numId = Number(userId);
   if (!Number.isInteger(numId) || numId <= 0) {
@@ -746,6 +1126,25 @@ export async function updateKursParticipant(
   const nowIso = new Date().toISOString();
   const db = getFirestoreDb();
 
+  const resolveNextCohort = (prevCohort: unknown): number | null => {
+    if (patch.cohortGroupId !== undefined) {
+      if (patch.cohortGroupId === null) return null;
+      const c = Number(patch.cohortGroupId);
+      return Number.isInteger(c) && c < 0 ? c : null;
+    }
+    const prev = prevCohort !== undefined && prevCohort !== null ? Number(prevCohort) : null;
+    return prev !== null && Number.isInteger(prev) && prev < 0 ? prev : null;
+  };
+
+  const resolveNextUnlocked = (prevUnlocked: unknown): string[] | null => {
+    if (patch.unlockedQuizIds !== undefined) {
+      return patch.unlockedQuizIds === null
+        ? null
+        : normalizeUnlockedQuizIds(patch.unlockedQuizIds);
+    }
+    return Array.isArray(prevUnlocked) ? normalizeUnlockedQuizIds(prevUnlocked) : null;
+  };
+
   if (db) {
     const docRef = db.collection(FIRESTORE_COLLECTIONS.KURS_PARTICIPANTS).doc(String(numId));
     const snap = await docRef.get();
@@ -754,6 +1153,8 @@ export async function updateKursParticipant(
       existing.tracks !== undefined
         ? normalizeKursTracksArray(existing.tracks, [])
         : (["k0_ch1"] as KursTrackId[]);
+    const nextCohort = resolveNextCohort(existing.cohortGroupId);
+    const nextUnlocked = resolveNextUnlocked(existing.unlockedQuizIds);
     const record: KursParticipantRecord = {
       userId: numId,
       ism:
@@ -768,14 +1169,25 @@ export async function updateKursParticipant(
         patch.bloklangan !== undefined ? Boolean(patch.bloklangan) : Boolean(existing.bloklangan),
       tracks:
         patch.tracks !== undefined ? normalizeKursTracksArray(patch.tracks, []) : existingTracks,
+      ...(nextCohort !== null ? { cohortGroupId: nextCohort } : {}),
+      ...(nextUnlocked !== null ? { unlockedQuizIds: nextUnlocked } : {}),
       updatedAt: nowIso,
     };
-    await docRef.set(record, { merge: true });
+    await docRef.set(
+      {
+        ...record,
+        cohortGroupId: nextCohort,
+        unlockedQuizIds: nextUnlocked,
+      },
+      { merge: true }
+    );
     invalidateParticipantCache(numId);
     return { ...record, tracks: [...record.tracks] };
   }
 
   const existing = memoryParticipants.get(numId);
+  const nextCohort = resolveNextCohort(existing?.cohortGroupId);
+  const nextUnlocked = resolveNextUnlocked(existing?.unlockedQuizIds);
   const record: KursParticipantRecord = {
     userId: numId,
     ism: typeof patch.ism === "string" ? patch.ism.trim().slice(0, 120) : existing?.ism || "",
@@ -787,6 +1199,8 @@ export async function updateKursParticipant(
       patch.tracks !== undefined
         ? normalizeKursTracksArray(patch.tracks, [])
         : existing?.tracks || ["k0_ch1"],
+    ...(nextCohort !== null ? { cohortGroupId: nextCohort } : {}),
+    ...(nextUnlocked !== null ? { unlockedQuizIds: nextUnlocked } : {}),
     updatedAt: nowIso,
   };
   memoryParticipants.set(numId, record);

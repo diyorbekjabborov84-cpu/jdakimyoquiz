@@ -314,6 +314,53 @@ export class QuizManager {
   }
 
   /**
+   * Admin panel jonli monitoringi uchun barcha faol/pauzadagi sessiyalar ro'yxati
+   */
+  public getActiveSessionsOverview(): Array<{
+    chatId: number;
+    sessionId: string;
+    quizId: string;
+    quizTitle: string;
+    status: QuizSession["status"];
+    currentQuestion: number;
+    totalQuestions: number;
+    participantsCount: number;
+    pendingQueueCount: number;
+  }> {
+    const items: Array<{
+      chatId: number;
+      sessionId: string;
+      quizId: string;
+      quizTitle: string;
+      status: QuizSession["status"];
+      currentQuestion: number;
+      totalQuestions: number;
+      participantsCount: number;
+      pendingQueueCount: number;
+    }> = [];
+    for (const [chatId, session] of this.sessions.entries()) {
+      if (
+        session.status === "running" ||
+        session.status === "paused" ||
+        session.status === "finishing"
+      ) {
+        items.push({
+          chatId,
+          sessionId: session.sessionId,
+          quizId: session.quiz.id,
+          quizTitle: session.quiz.title,
+          status: session.status,
+          currentQuestion: Math.max(1, session.currentQuestionIndex + 1),
+          totalQuestions: session.quiz.questions.length,
+          participantsCount: session.participants.size,
+          pendingQueueCount: this.pendingQuizzes.get(chatId)?.length || 0,
+        });
+      }
+    }
+    return items;
+  }
+
+  /**
    * Yangi quizni boshlash
    */
   public async startQuiz(

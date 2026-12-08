@@ -56,6 +56,7 @@ export interface RawKursDars {
   quizId?: string;
   mavzu: string;
   papka?: string;
+  faol?: boolean;
   otishChegarasiFoiz?: number;
   testlar: RawKursTestItem[];
   mashqlar?: RawKursMashqItem[];
@@ -69,10 +70,12 @@ export interface LoadedKursLesson {
   dars: number;
   mavzu: string;
   papka?: string;
+  faol: boolean;
   otishChegarasiFoiz: number;
   hasCustomPassThreshold?: boolean;
   testlarSoni: number;
   mashqlarSoni: number;
+  mashqlar: RawKursMashqItem[];
   updatedAt: string | null;
   quiz: Quiz | null;
 }
@@ -84,10 +87,26 @@ export interface KursDarsAdminMeta {
   dars: number;
   mavzu: string;
   papka: string | null;
+  faol: boolean;
   otishChegarasiFoiz: number;
   testlarSoni: number;
   mashqlarSoni: number;
   updatedAt: string | null;
+}
+
+export interface KursDarsSafePreview {
+  lesson: KursDarsAdminMeta;
+  savollar: Array<{
+    index: number;
+    id: string;
+    savol: string;
+    variantlar: [string, string, string, string];
+  }>;
+  mashqlar: Array<{
+    index: number;
+    id: string;
+    savol: string;
+  }>;
 }
 
 export interface KursTrackSummary {
@@ -503,6 +522,7 @@ export function validateKursDarslarPayload(
       quizId: formatKursQuizId(darsNum, trackId, tur),
       mavzu,
       papka: typeof item.papka === "string" ? item.papka.trim() : undefined,
+      ...(typeof item.faol === "boolean" ? { faol: item.faol } : {}),
       ...(passPercent !== undefined ? { otishChegarasiFoiz: passPercent } : {}),
       testlar: cleanTests,
       mashqlar,
@@ -616,10 +636,12 @@ function buildLoadedLessonEntry(d: RawKursDars): LoadedKursLesson {
     dars: d.dars,
     mavzu: d.mavzu,
     papka: d.papka,
+    faol: d.faol !== false,
     otishChegarasiFoiz: passPercent,
     hasCustomPassThreshold,
     testlarSoni: quiz ? quiz.questions.length : 0,
     mashqlarSoni: normalizedMashqlar.length,
+    mashqlar: normalizedMashqlar,
     updatedAt: d.updatedAt || null,
     quiz,
   };
@@ -671,6 +693,7 @@ export async function loadKursDarslarFromFirestore(): Promise<{
       tur,
       mavzu: data.mavzu,
       papka: typeof data.papka === "string" ? data.papka : undefined,
+      faol: typeof data.faol === "boolean" ? data.faol : true,
       otishChegarasiFoiz:
         typeof data.otishChegarasiFoiz === "number" ? data.otishChegarasiFoiz : undefined,
       testlar: Array.isArray(data.testlar) ? data.testlar : [],
@@ -730,7 +753,9 @@ export function getActiveKursLessons(filter?: {
   trackId?: KursTrackId;
   tur?: KursContentType;
 }): LoadedKursLesson[] {
-  return getKursLessons(filter).filter((l) => l.quiz !== null && l.testlarSoni > 0);
+  return getKursLessons(filter).filter(
+    (l) => l.faol !== false && l.quiz !== null && l.testlarSoni > 0
+  );
 }
 
 export function getKursLessonByNumber(
@@ -771,7 +796,7 @@ export function getKursTracksSummary(): KursTrackSummary[] {
     let questionsCount = 0;
     for (const item of trackItems) {
       countsByType[item.tur] += 1;
-      if (item.quiz && item.testlarSoni > 0) {
+      if (item.faol !== false && item.quiz && item.testlarSoni > 0) {
         activeQuizzesCount += 1;
       }
       questionsCount += item.testlarSoni;
@@ -788,6 +813,22 @@ export function getKursTracksSummary(): KursTrackSummary[] {
       countsByType,
     };
   });
+}
+
+function toKursDarsAdminMeta(l: LoadedKursLesson): KursDarsAdminMeta {
+  return {
+    quizId: l.quizId,
+    trackId: l.trackId,
+    tur: l.tur,
+    dars: l.dars,
+    mavzu: l.mavzu,
+    papka: l.papka || null,
+    faol: l.faol !== false,
+    otishChegarasiFoiz: l.otishChegarasiFoiz,
+    testlarSoni: l.testlarSoni,
+    mashqlarSoni: l.mashqlarSoni,
+    updatedAt: l.updatedAt,
+  };
 }
 
 /**
@@ -809,24 +850,133 @@ export async function getKursDarslarAdminMeta(filter?: {
     }
   }
 
-  const darslar: KursDarsAdminMeta[] = getKursLessons(filter).map((l) => ({
-    quizId: l.quizId,
-    trackId: l.trackId,
-    tur: l.tur,
-    dars: l.dars,
-    mavzu: l.mavzu,
-    papka: l.papka || null,
-    otishChegarasiFoiz: l.otishChegarasiFoiz,
-    testlarSoni: l.testlarSoni,
-    mashqlarSoni: l.mashqlarSoni,
-    updatedAt: l.updatedAt,
-  }));
+  const darslar: KursDarsAdminMeta[] = getKursLessons(filter).map(toKursDarsAdminMeta);
 
   return {
     darslar,
     lastLoadedAt,
     tracksSummary: getKursTracksSummary(),
   };
+}
+
+/**
+ * Admin Panel ko'zdan kechirish oynasi uchun xavfsiz ko'rinish (javob kalitlari va yechimlar ASLO qaytarilmaydi!)
+ */
+export async function getKursLessonSafePreview(rawId: string): Promise<KursDarsSafePreview | null> {
+  if (loadedItemsByQuizId.size === 0 && getFirestoreDb()) {
+    try {
+      await loadKursDarslarFromFirestore();
+    } catch (err) {
+      console.error("[KursRepository] Preview uchun yuklashda xatolik:", err);
+    }
+  }
+  const lesson = getKursItemByQuizId(rawId);
+  if (!lesson) return null;
+
+  const savollar = (lesson.quiz?.questions || []).map((q, idx) => ({
+    index: idx + 1,
+    id: q.id,
+    savol: q.question,
+    variantlar: [
+      q.options[0] || "",
+      q.options[1] || "",
+      q.options[2] || "",
+      q.options[3] || "",
+    ] as [string, string, string, string],
+  }));
+
+  const mashqlar = (lesson.mashqlar || []).map((m, idx) => ({
+    index: idx + 1,
+    id: m.id,
+    savol: m.savol,
+  }));
+
+  return {
+    lesson: toKursDarsAdminMeta(lesson),
+    savollar,
+    mashqlar,
+  };
+}
+
+/**
+ * Admin Paneldan alohida kurs darsi holatini (faol/yashirin) yoki o'tish foizini yangilash
+ */
+export async function updateKursLessonConfig(
+  rawId: string,
+  patch: { faol?: boolean; otishChegarasiFoiz?: number; mavzu?: string }
+): Promise<KursDarsAdminMeta> {
+  if (loadedItemsByQuizId.size === 0 && getFirestoreDb()) {
+    await loadKursDarslarFromFirestore();
+  }
+  const parsed = parseKursQuizId(rawId);
+  if (!parsed) {
+    throw new Error("Noto'g'ri kurs test ID formati.");
+  }
+  const existing = loadedItemsByQuizId.get(parsed.quizId);
+  if (!existing) {
+    throw new Error("Ushbu kurs darsi topilmadi.");
+  }
+
+  const nextFaol = patch.faol !== undefined ? Boolean(patch.faol) : existing.faol !== false;
+  let nextPass = existing.otishChegarasiFoiz;
+  let nextHasCustomPass = Boolean(existing.hasCustomPassThreshold);
+  if (patch.otishChegarasiFoiz !== undefined) {
+    const num = Number(patch.otishChegarasiFoiz);
+    if (!Number.isInteger(num) || num < 1 || num > 100) {
+      throw new Error("otishChegarasiFoiz 1 va 100 orasidagi butun son bo'lishi shart.");
+    }
+    nextPass = num;
+    nextHasCustomPass = true;
+  }
+
+  let nextMavzu = existing.mavzu;
+  if (patch.mavzu !== undefined) {
+    const cleaned = cleanKursText(String(patch.mavzu));
+    if (!cleaned) {
+      throw new Error("Mavzu nomi bo'sh bo'lishi mumkin emas.");
+    }
+    nextMavzu = cleaned;
+  }
+
+  const nowIso = new Date().toISOString();
+  const db = getFirestoreDb();
+  if (db) {
+    const docId = getKursFirestoreDocId(existing.trackId, existing.tur, existing.dars);
+    const firestorePatch: Record<string, any> = {
+      faol: nextFaol,
+      updatedAt: nowIso,
+    };
+    if (patch.otishChegarasiFoiz !== undefined) {
+      firestorePatch.otishChegarasiFoiz = nextPass;
+    }
+    if (patch.mavzu !== undefined) {
+      firestorePatch.mavzu = nextMavzu;
+    }
+    await db
+      .collection(FIRESTORE_COLLECTIONS.KURS_LESSONS)
+      .doc(docId)
+      .set(firestorePatch, { merge: true });
+  }
+
+  const updatedQuiz = existing.quiz
+    ? {
+        ...existing.quiz,
+        passThresholdPercent: nextPass,
+      }
+    : null;
+
+  const updatedLesson: LoadedKursLesson = {
+    ...existing,
+    mavzu: nextMavzu,
+    faol: nextFaol,
+    otishChegarasiFoiz: nextPass,
+    hasCustomPassThreshold: nextHasCustomPass,
+    updatedAt: nowIso,
+    quiz: updatedQuiz,
+  };
+  loadedItemsByQuizId.set(existing.quizId, updatedLesson);
+  lastLoadedAt = nowIso;
+  return toKursDarsAdminMeta(updatedLesson);
 }
 
 export function clearKursDarslarForTest(): void {

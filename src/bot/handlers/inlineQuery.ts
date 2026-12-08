@@ -7,7 +7,10 @@ import {
   getKursTrackMeta,
   LoadedKursLesson,
 } from "../../kurs/kursRepository.js";
-import { getUserAllowedKursTracksInInlineQuery } from "../../shell/shell.js";
+import {
+  getUserKursAccessInInlineQuery,
+  isKursQuizUnlocked,
+} from "../../shell/shell.js";
 import { getBotSettings, getTrackEffectiveSettings } from "../../settings/botSettings.js";
 
 export interface InlineCardButton {
@@ -195,8 +198,8 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
   const botUsername =
     (ctx.me as any)?.username || process.env.BOT_USERNAME || "jdakimyoquizbot";
 
-  // Fail-closed ruxsat tekshiruvi: ruxsati bor tracklarni oladi (xato bo'lsa [])
-  const allowedTracks = await getUserAllowedKursTracksInInlineQuery(ctx, userId);
+  // Fail-closed ruxsat tekshiruvi: ruxsati bor tracklar va ochiq testlarni oladi (xato bo'lsa [])
+  const { allowedTracks, allowedQuizIdsByTrack } = await getUserKursAccessInInlineQuery(ctx, userId);
 
   const settings = await getBotSettings();
   const results: InlineQuizArticleResult[] = [];
@@ -207,7 +210,8 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
     const kursLessonsSorted = getActiveKursLessons()
       .filter((lesson) => {
         if (!allowedSet.has(lesson.trackId)) return false;
-        return getTrackEffectiveSettings(settings, lesson.trackId).enabled;
+        if (!getTrackEffectiveSettings(settings, lesson.trackId).enabled) return false;
+        return isKursQuizUnlocked(lesson.quizId, allowedQuizIdsByTrack);
       })
       .sort((a, b) => {
         const orderDiff = getKursTrackMeta(a.trackId).order - getKursTrackMeta(b.trackId).order;

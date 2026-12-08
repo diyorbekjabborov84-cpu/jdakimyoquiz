@@ -56,6 +56,9 @@ export default function ResultsPage() {
   const [sessions, setSessions] = useState<QuizSessionItem[]>([]);
   const [scopeCounts, setScopeCounts] = useState({ all: 0, group: 0, private: 0 });
   const [quizzes, setQuizzes] = useState<Array<{ id: string; title: string }>>([]);
+  const [groupOptions, setGroupOptions] = useState<
+    Array<{ chatId: number; title: string; cohortLabel?: string | null; mode?: string }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -158,6 +161,17 @@ export default function ResultsPage() {
 
   useEffect(() => {
     if (!isReady) return;
+    fetch("/api/groups?limit=100")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.groups)) {
+          setGroupOptions(
+            d.groups.filter((g: any) => Number(g.chatId) < 0 && g.mode !== "ochiq_emas")
+          );
+        }
+      })
+      .catch(() => {});
+
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
       const qScope = sp.get("scope");
@@ -411,6 +425,32 @@ export default function ResultsPage() {
                   className="form-input"
                 />
               </div>
+
+              {/* Guruh / Oqim bo'yicha tez tanlash */}
+              {groupOptions.length > 0 && (
+                <div style={{ minWidth: "210px", flex: "1 1 210px" }}>
+                  <label className="form-label" htmlFor="resGroupSelect">
+                    Guruh / Oqim tanlash:
+                  </label>
+                  <select
+                    id="resGroupSelect"
+                    className="form-input"
+                    value={groupOptions.some((g) => String(g.chatId) === chatIdFilter.trim()) ? chatIdFilter.trim() : ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setChatIdFilter(val);
+                      void fetchResults({ chatId: val });
+                    }}
+                  >
+                    <option value="">Barcha guruhlar</option>
+                    {groupOptions.map((g) => (
+                      <option key={g.chatId} value={String(g.chatId)}>
+                        {g.title} {g.cohortLabel ? `(${g.cohortLabel})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Chat ID bo'yicha filter */}
               <div style={{ minWidth: "160px", flex: "0.9 1 160px" }}>

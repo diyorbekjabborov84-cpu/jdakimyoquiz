@@ -36,15 +36,16 @@ export async function handleHelp(ctx: Context): Promise<void> {
       await ctx.reply(
         `📖 <b>Qo'llanma (${courseLabel}):</b>\n\n` +
           `<b>Asosiy buyruqlar:</b>\n` +
-          `/start yoki /quiz — Kurs darslari bo‘yicha testlar menyusi\n` +
+          `/start yoki /menu — Kurs darslari va mashqlar menyusi\n` +
           `/natijalar — Shaxsiy va guruh natijalaringiz statistikasi\n` +
+          `/reyting — Guruhdagi Top-10 peshqadamlar jadvali\n` +
           `/resume — To'xtagan (pauzadagi) testni davom ettirish\n` +
           `/stop — Faol testni to'xtatish\n` +
           `/help — Ushbu yordam oynasini ko'rsatish\n\n` +
           `<b>Qoidalar:</b>\n` +
           `1. Har bir testda savollar va variantlar tasodifiy aralashtiriladi.\n` +
-          `2. Har bir savolga ${trackCfg.questionTimeSeconds} soniya vaqt beriladi.\n` +
-          `3. Shaxsiy chatda ${trackCfg.passThresholdPercent}% dan past natija bo‘lsa, mavzuni qayta ko‘rish tavsiya etiladi.`,
+          `2. Har bir savolga ${trackCfg.questionTimeSeconds} soniya vaqt beriladi (shaxsiy chatda javob berishingiz bilan keyingisiga o‘tadi).\n` +
+          `3. Shaxsiy chatda menyudagi ✅ (${trackCfg.passThresholdPercent}%+), 🟡 (<${trackCfg.passThresholdPercent}%) va ⬜ belgilari o‘zlashtirishingizni ko‘rsatadi.`,
         { parse_mode: "HTML" }
       );
       return;
@@ -54,8 +55,9 @@ export async function handleHelp(ctx: Context): Promise<void> {
   await ctx.reply(
     `📖 <b>Qo'llanma va Buyruqlar:</b>\n\n` +
       `<b>Asosiy buyruqlar:</b>\n` +
-      `/start — Botni ochish\n` +
-      `/quiz — @jdaquizkod kanaliga havolani olish\n` +
+      `/start yoki /menu — Bot menyusini ochish\n` +
+      `/quiz — @jdaquizkod kanalidan test kodlarini olish\n` +
+      `/reyting — Shu guruhdagi Top-10 peshqadamlar jadvali\n` +
       `/resume — To'xtagan (pauzadagi) quizni davom ettirish\n` +
       `/stop — Faol quizni majburiy to'xtatish (faqat guruh adminlari)\n` +
       `/help — Ushbu yordam oynasini ko'rsatish\n\n` +

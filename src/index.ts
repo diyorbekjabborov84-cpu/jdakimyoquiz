@@ -1,6 +1,6 @@
 import { loadConfig } from "./config/env.js";
 import { loadKursDarslarFromFirestore } from "./kurs/kursRepository.js";
-import { createBot } from "./bot/bot.js";
+import { createBot, syncBotCommands } from "./bot/bot.js";
 import { createApp } from "./server/app.js";
 import { quizManager } from "./quiz/quizManager.js";
 import { initFirestore, checkFirestoreHealth } from "./firebase/firestore.js";
@@ -48,6 +48,9 @@ async function bootstrap() {
 
   // 3. Telegram Botni yaratish
   const bot = createBot(config.BOT_TOKEN);
+  void syncBotCommands(bot.api).catch((err) => {
+    console.warn("⚠️ [Bootstrap] Telegram buyruqlar menyusini sozlashda xatolik:", err);
+  });
 
   // 3.1. Kurs darslarini Firestore'dan xotiraga yuklash
   try {

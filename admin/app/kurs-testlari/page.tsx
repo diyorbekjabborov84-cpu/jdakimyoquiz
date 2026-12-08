@@ -9,6 +9,7 @@ import { useAdminSession } from "@/lib/useAdminSession";
 import {
   getContentTypeUiMeta,
   getTrackUiMeta,
+  GroupShellMode,
   KURS_CONTENT_TYPES_UI,
   KURS_TRACKS_UI,
   KursContentType,
@@ -22,7 +23,9 @@ interface KursLessonMeta {
   dars: number;
   mavzu: string;
   papka?: string | null;
+  faol?: boolean;
   otishChegarasiFoiz: number;
+  hasCustomPassThreshold?: boolean;
   testlarSoni: number;
   mashqlarSoni: number;
   updatedAt?: string | null;
@@ -42,6 +45,37 @@ interface KursTrackCardInfo {
     questionTimeSeconds: number;
     passThresholdPercent: number;
   };
+}
+
+interface SafePreviewPayload {
+  lesson: KursLessonMeta;
+  savollar: Array<{
+    index: number;
+    id: string;
+    savol: string;
+    variantlar: [string, string, string, string];
+  }>;
+  mashqlar: Array<{
+    index: number;
+    id: string;
+    savol: string;
+  }>;
+}
+
+interface CourseGroupOption {
+  chatId: number;
+  title: string;
+  mode?: GroupShellMode;
+  status: string;
+  cohortLabel?: string | null;
+  unlockedQuizIds?: string[] | null;
+}
+
+function resolveModeToTrack(mode?: GroupShellMode): KursTrackId | null {
+  if (mode === "kurs" || mode === "kurs_k0_ch1") return "k0_ch1";
+  if (mode === "kurs_k0_ch2") return "k0_ch2";
+  if (mode === "kurs_org_0") return "org_0";
+  return null;
 }
 
 export default function KursTestlariPage() {
@@ -64,6 +98,7 @@ export default function KursTestlariPage() {
 
   const [loading, setLoading] = useState(true);
   const [reloading, setReloading] = useState(false);
+  const [busyQuizId, setBusyQuizId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -76,6 +111,22 @@ export default function KursTestlariPage() {
   const [uploadJsonText, setUploadJsonText] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Xavfsiz ko'rib chiqish modali (javob kalitlarisiz)
+  const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<SafePreviewPayload | null>(null);
+  const [previewTab, setPreviewTab] = useState<"savollar" | "mashqlar">("savollar");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Guruhga yuborish modali
+  const [launchLesson, setLaunchLesson] = useState<KursLessonMeta | null>(null);
+  const [courseGroups, setCourseGroups] = useState<CourseGroupOption[]>([]);
+  const [launchChatId, setLaunchChatId] = useState<string>("");
+  const [launchAction, setLaunchAction] = useState<"announce" | "start">("announce");
+  const [launchAutoUnlock, setLaunchAutoUnlock] = useState(true);
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef<number>(0);
@@ -140,15 +191,6 @@ export default function KursTestlariPage() {
     };
   }, [isReady, trackFilter, turFilter]);
 
-  useEffect(() => {
-    if (!showUploadModal) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !uploading) setShowUploadModal(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showUploadModal, uploading]);
-
   const handleReloadCache = async () => {
     setReloading(true);
     setError(null);
@@ -173,6 +215,187 @@ export default function KursTestlariPage() {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
     } finally {
       setReloading(false);
+    }
+  };
+
+  const handleToggleLessonFaol = async (lesson: KursLessonMeta) => {
+    const currentFaol = lesson.faol !== false;
+    const nextFaol = !currentFaol;
+    setBusyQuizId(lesson.quizId);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(`/api/kurs/darslar/${encodeURIComponent(lesson.quizId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ faol: nextFaol }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setDarslar((prev) =>
+          prev.map((item) => (item.quizId === lesson.quizId ? { ...item, ...data.lesson } : item))
+        );
+        setSuccessMsg(
+          `«${lesson.mavzu}» moduli ${nextFaol ? "🟢 faollashtirildi" : "⏸ vaqtincha yashirildi"}.`
+        );
+      } else {
+        setError(data?.message || "Modul holatini yangilashda xatolik yuz berdi.");
+      }
+    } catch {
+      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } finally {
+      setBusyQuizId(null);
+    }
+  };
+
+  const handleEditPassThreshold = async (lesson: KursLessonMeta) => {
+    const raw = window.prompt(
+      `«${lesson.mavzu}» uchun o'tish chegarasi foizini kiriting (1 dan 100 gacha):`,
+      String(lesson.otishChegarasiFoiz)
+    );
+    if (raw === null) return;
+    const parsed = Number(raw.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+      setError("O'tish chegarasi 1 va 100 orasidagi butun son bo'lishi kerak.");
+      return;
+    }
+
+    setBusyQuizId(lesson.quizId);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(`/api/kurs/darslar/${encodeURIComponent(lesson.quizId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ otishChegarasiFoiz: parsed }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setDarslar((prev) =>
+          prev.map((item) => (item.quizId === lesson.quizId ? { ...item, ...data.lesson } : item))
+        );
+        setSuccessMsg(`«${lesson.mavzu}» o'tish chegarasi ${parsed}% ga yangilandi.`);
+      } else {
+        setError(data?.message || "O'tish chegarasini saqlashda xatolik yuz berdi.");
+      }
+    } catch {
+      setError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } finally {
+      setBusyQuizId(null);
+    }
+  };
+
+  const openPreviewModal = async (lesson: KursLessonMeta) => {
+    setPreviewLessonId(lesson.quizId);
+    setPreviewData(null);
+    setPreviewTab("savollar");
+    setPreviewError(null);
+    setPreviewLoading(true);
+
+    try {
+      const res = await fetch(`/api/kurs/darslar/${encodeURIComponent(lesson.quizId)}`);
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setPreviewData({
+          lesson: data.lesson,
+          savollar: data.savollar || [],
+          mashqlar: data.mashqlar || [],
+        });
+      } else {
+        setPreviewError(data?.message || "Savollarni yuklashda xatolik yuz berdi.");
+      }
+    } catch {
+      setPreviewError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const openLaunchToGroupModal = async (lesson: KursLessonMeta) => {
+    setLaunchLesson(lesson);
+    setLaunchError(null);
+    setLaunchAction("announce");
+    setLaunchAutoUnlock(true);
+    setLaunchChatId("");
+
+    try {
+      let groupsList = courseGroups;
+      if (groupsList.length === 0) {
+        const res = await fetch("/api/groups?limit=100");
+        if (res.status === 401) {
+          router.push("/login");
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok) {
+          groupsList = (data.groups || []).filter(
+            (g: CourseGroupOption) =>
+              g.status === "active" &&
+              Number(g.chatId) < 0 &&
+              resolveModeToTrack(g.mode) !== null
+          );
+          setCourseGroups(groupsList);
+        }
+      }
+      const matching = groupsList.filter((g) => resolveModeToTrack(g.mode) === lesson.trackId);
+      if (matching[0]) {
+        setLaunchChatId(String(matching[0].chatId));
+      }
+    } catch {
+      setLaunchError("Kurs guruhlarini yuklab bo'lmadi.");
+    }
+  };
+
+  const handleLaunchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!launchLesson || !launchChatId) {
+      setLaunchError("Guruhni tanlang.");
+      return;
+    }
+    setLaunching(true);
+    setLaunchError(null);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch(`/api/groups/${encodeURIComponent(launchChatId)}/start-quiz`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quizId: launchLesson.quizId,
+          action: launchAction,
+          autoUnlock: launchAutoUnlock,
+        }),
+      });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setLaunchLesson(null);
+        setSuccessMsg(data.message || "Test guruhga muvaffaqiyatli yuborildi!");
+      } else {
+        setLaunchError(data?.message || "Guruhga test yuborishda xatolik yuz berdi.");
+      }
+    } catch {
+      setLaunchError("Server bilan bog'lanishda xatolik yuz berdi.");
+    } finally {
+      setLaunching(false);
     }
   };
 
@@ -273,6 +496,9 @@ export default function KursTestlariPage() {
 
   const totalQuestions = darslar.reduce((sum, item) => sum + (item.testlarSoni || 0), 0);
   const totalExercises = darslar.reduce((sum, item) => sum + (item.mashqlarSoni || 0), 0);
+  const compatibleLaunchGroups = launchLesson
+    ? courseGroups.filter((g) => resolveModeToTrack(g.mode) === launchLesson.trackId)
+    : [];
 
   return (
     <div className="app-layout">
@@ -350,7 +576,7 @@ export default function KursTestlariPage() {
                   📚 Kurs modullari ({darslar.length} ta modul, {totalQuestions} ta savol, {totalExercises} ta mashq)
                 </h3>
                 <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "4px" }}>
-                  Faqat metama&apos;lumotlar ko&apos;rsatiladi — test javoblari serverda maxfiy saqlanadi.
+                  Modullarni vaqtincha yashirish, o&apos;tish foizini o&apos;zgartirish, savollar/mashqlarni xavfsiz ko&apos;zdan kechirish va guruhga 1-klikda yuborish mumkin.
                 </p>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
                   Oxirgi kesh yangilangan vaqt: <b>{formatDate(lastLoadedAt)}</b>
@@ -436,10 +662,10 @@ export default function KursTestlariPage() {
                     <th>Bo&apos;lim</th>
                     <th>Turi & Tartib</th>
                     <th>Mavzu</th>
-                    <th>Quiz Buyrug&apos;i</th>
+                    <th>Holati</th>
                     <th>Savollar / Mashq</th>
                     <th>O&apos;tish %</th>
-                    <th>Yangilangan</th>
+                    <th>Amallar</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -459,8 +685,10 @@ export default function KursTestlariPage() {
                     darslar.map((lesson) => {
                       const trMeta = getTrackUiMeta(lesson.trackId);
                       const turMeta = getContentTypeUiMeta(lesson.tur);
+                      const isFaol = lesson.faol !== false;
+                      const isBusy = busyQuizId === lesson.quizId;
                       return (
-                        <tr key={lesson.quizId}>
+                        <tr key={lesson.quizId} style={{ opacity: isFaol ? 1 : 0.65 }}>
                           <td>
                             <span className="badge badge-next">
                               {trMeta.icon} {trMeta.shortTitle}
@@ -470,25 +698,66 @@ export default function KursTestlariPage() {
                             <span className="badge badge-success" style={{ textTransform: "none" }}>
                               {turMeta.icon} {lesson.dars}-{lesson.tur}
                             </span>
+                            <div style={{ fontSize: "0.72rem", marginTop: "3px" }}>
+                              <code>/quiz_{lesson.quizId}</code>
+                            </div>
                           </td>
                           <td>
                             <div style={{ fontWeight: 600 }}>{lesson.mavzu}</div>
-                            {lesson.papka && (
-                              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                                📁 {lesson.papka}
-                              </div>
-                            )}
+                            <div style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
+                              {lesson.papka ? `📁 ${lesson.papka} · ` : ""}
+                              Yangilangan: {formatDate(lesson.updatedAt)}
+                            </div>
                           </td>
                           <td>
-                            <code>/quiz_{lesson.quizId}</code>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleLessonFaol(lesson)}
+                              className={`btn ${isFaol ? "btn-outline" : "btn-primary"}`}
+                              style={{ fontSize: "0.74rem", padding: "0.25rem 0.55rem" }}
+                              title="Botda ko'rinishini yoqish yoki vaqtincha yashirish"
+                            >
+                              {isFaol ? "🟢 Faol" : "⏸ Yashirin"}
+                            </button>
                           </td>
                           <td>
                             <b>{lesson.testlarSoni}</b> savol
                             {lesson.mashqlarSoni > 0 ? ` · ${lesson.mashqlarSoni} mashq` : ""}
                           </td>
-                          <td>{lesson.otishChegarasiFoiz}%</td>
-                          <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                            {formatDate(lesson.updatedAt)}
+                          <td>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleEditPassThreshold(lesson)}
+                              className="btn btn-outline"
+                              style={{ fontSize: "0.75rem", padding: "0.22rem 0.5rem" }}
+                              title="O'tish chegarasi foizini tahrirlash"
+                            >
+                              🎯 {lesson.otishChegarasiFoiz}% ✏️
+                            </button>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                onClick={() => openPreviewModal(lesson)}
+                                className="btn btn-outline"
+                                style={{ fontSize: "0.75rem", padding: "0.28rem 0.55rem" }}
+                              >
+                                👁 Savollar
+                              </button>
+                              {isFaol && lesson.testlarSoni > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openLaunchToGroupModal(lesson)}
+                                  className="btn btn-primary"
+                                  style={{ fontSize: "0.75rem", padding: "0.28rem 0.55rem" }}
+                                >
+                                  ▶️ Guruhga
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -501,7 +770,242 @@ export default function KursTestlariPage() {
         </main>
       </div>
 
-      {/* JSON Yuklash Modali */}
+      {/* 1. Xavfsiz Savollar & Mashqlar Ko'rik Modali */}
+      {previewLessonId && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.75)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "1rem",
+          }}
+        >
+          <div
+            style={{
+              background: "var(--bg-secondary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              maxWidth: "760px",
+              width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              padding: "1.25rem 1.5rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div>
+                <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+                  👁 {previewData?.lesson.mavzu || previewLessonId}
+                </h3>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                  🔒 Xavfsizlik qoidasi: javob kalitlari va yechimlar Admin API orqali uzatilmaydi.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewLessonId(null)}
+                style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.2rem", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {previewLoading ? (
+              <div style={{ padding: "2rem", textAlign: "center" }}>⏳ Yuklanmoqda...</div>
+            ) : previewError ? (
+              <div className="alert alert-danger">{previewError}</div>
+            ) : previewData ? (
+              <>
+                <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.9rem" }}>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab("savollar")}
+                    className={`btn ${previewTab === "savollar" ? "btn-primary" : "btn-outline"}`}
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    🧪 Test savollari ({previewData.savollar.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab("mashqlar")}
+                    className={`btn ${previewTab === "mashqlar" ? "btn-primary" : "btn-outline"}`}
+                    style={{ fontSize: "0.8rem" }}
+                  >
+                    📝 Mustaqil mashqlar ({previewData.mashqlar.length})
+                  </button>
+                </div>
+
+                {previewTab === "savollar" ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                    {previewData.savollar.map((q) => (
+                      <div
+                        key={q.id}
+                        style={{
+                          padding: "0.8rem",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border-color)",
+                          background: "var(--bg-primary)",
+                        }}
+                      >
+                        <div style={{ fontWeight: 600, fontSize: "0.88rem", marginBottom: "0.5rem" }}>
+                          {q.index}. {q.savol}
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.35rem", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                          {["A", "B", "C", "D"].map((letter, idx) => (
+                            <div key={letter}>
+                              <b>{letter})</b> {q.variantlar[idx]}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : previewData.mashqlar.length === 0 ? (
+                  <div className="alert alert-info">Ushbu modulda ochiq mustaqil mashqlar yo&apos;q.</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                    {previewData.mashqlar.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          padding: "0.75rem",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border-color)",
+                          background: "var(--bg-primary)",
+                          fontSize: "0.86rem",
+                        }}
+                      >
+                        <b>{m.index}-mashq.</b> {m.savol}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Kurs testini guruhga yuborish modali */}
+      {launchLesson && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.75)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "1rem",
+          }}
+        >
+          <div
+            style={{
+              background: "var(--bg-secondary)",
+              border: "1px solid var(--border-color)",
+              borderRadius: "var(--radius-md)",
+              maxWidth: "520px",
+              width: "100%",
+              padding: "1.25rem 1.5rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.85rem" }}>
+              <div>
+                <h3 style={{ fontSize: "1.02rem", fontWeight: 700 }}>
+                  ▶️ Guruhga yuborish — {launchLesson.dars}-{launchLesson.tur}
+                </h3>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  {launchLesson.mavzu} (<code>{launchLesson.quizId}</code>)
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={launching}
+                onClick={() => setLaunchLesson(null)}
+                style={{ background: "none", border: "none", color: "var(--text-secondary)", fontSize: "1.2rem", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleLaunchSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+              {launchError && <div className="alert alert-danger" style={{ marginBottom: 0 }}>{launchError}</div>}
+
+              <div>
+                <label className="form-label" htmlFor="kursGroupSelect">
+                  Maqsadli kurs guruhi ({getTrackUiMeta(launchLesson.trackId).shortTitle})
+                </label>
+                {compatibleLaunchGroups.length === 0 ? (
+                  <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                    Ushbu kurs bo&apos;limiga biriktirilgan faol Telegram guruh topilmadi. Avval «Guruhlar» sahifasidan guruh rejimini o&apos;rnating.
+                  </div>
+                ) : (
+                  <select
+                    id="kursGroupSelect"
+                    className="form-input"
+                    value={launchChatId}
+                    onChange={(e) => setLaunchChatId(e.target.value)}
+                  >
+                    {compatibleLaunchGroups.map((g) => (
+                      <option key={g.chatId} value={String(g.chatId)}>
+                        {g.title} {g.cohortLabel ? `(${g.cohortLabel})` : ""} [{g.chatId}]
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    checked={launchAction === "announce"}
+                    onChange={() => setLaunchAction("announce")}
+                  />
+                  <span>📣 E&apos;lon kartochkasi yuborish («▶️ Testni boshlash» tugmasi bilan)</span>
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    checked={launchAction === "start"}
+                    onChange={() => setLaunchAction("start")}
+                  />
+                  <span>▶️ Darhol savollarni (poll) boshlash</span>
+                </label>
+              </div>
+
+              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.82rem", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={launchAutoUnlock}
+                  onChange={(e) => setLaunchAutoUnlock(e.target.checked)}
+                />
+                <span>🔓 Agar tanlangan guruhda bu dars yopiq bo&apos;lsa, avtomatik ochiq testlarga qo&apos;shilsin</span>
+              </label>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem" }}>
+                <button type="button" disabled={launching} onClick={() => setLaunchLesson(null)} className="btn btn-outline">
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  disabled={launching || compatibleLaunchGroups.length === 0 || !launchChatId}
+                  className="btn btn-primary"
+                >
+                  {launching ? "⏳ Yuborilmoqda..." : "🚀 Yuborish"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 3. JSON Yuklash Modali */}
       {showUploadModal && (
         <div
           style={{

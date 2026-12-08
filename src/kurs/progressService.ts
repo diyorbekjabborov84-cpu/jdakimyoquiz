@@ -189,6 +189,7 @@ export interface ParticipantRankingItem {
 export interface CourseAnalyticsSummary {
   trackId: KursTrackId | "all";
   scope: ResultScope | "all";
+  chatId?: number | null;
   days: number;
   passiveDays: number;
   kpis: {
@@ -205,6 +206,31 @@ export interface CourseAnalyticsSummary {
   difficultLessons: DifficultLessonStat[];
   passiveParticipants: PassiveParticipantItem[];
   participantRankings: ParticipantRankingItem[];
+}
+
+export interface UserSolvedQuizBadge {
+  bestPercentage: number;
+  passed: boolean;
+  attempts: number;
+}
+
+export interface GroupAggregateLeaderboardEntry {
+  rank: number;
+  userId: number;
+  firstName: string;
+  username: string | null;
+  totalScore: number;
+  totalQuestions: number;
+  attemptsCount: number;
+  avgPercentage: number;
+  totalTimeSeconds: number;
+}
+
+export interface GroupAggregateLeaderboard {
+  chatId: number;
+  totalSessions: number;
+  totalParticipants: number;
+  entries: GroupAggregateLeaderboardEntry[];
 }
 
 const MAX_PROCESSED_SESSIONS = 50;
@@ -849,11 +875,16 @@ export async function getStudentProgressReport(
 export async function getCourseAnalyticsSummary(options?: {
   trackId?: KursTrackId | "all";
   scope?: ResultScope | "all";
+  chatId?: number | null;
   days?: number;
   passiveDays?: number;
 }): Promise<CourseAnalyticsSummary> {
   const trackFilter: KursTrackId | "all" = options?.trackId || "all";
   const scopeFilter: ResultScope | "all" = options?.scope || "all";
+  const chatIdFilter: number | null =
+    typeof options?.chatId === "number" && Number.isInteger(options.chatId) && options.chatId < 0
+      ? options.chatId
+      : null;
   const days = Math.min(Math.max(options?.days || 14, 1), 90);
   const passiveDays = Math.min(Math.max(options?.passiveDays || 7, 1), 90);
 
@@ -862,7 +893,7 @@ export async function getCourseAnalyticsSummary(options?: {
   const passiveCutoffMs = nowMs - passiveDays * 86_400_000;
 
   const db = getFirestoreDb();
-  const activeParticipants = await loadAllActiveKursParticipants(trackFilter);
+  let activeParticipants = await loadAllActiveKursParticipants(trackFilter);
 
   const progressByUser = new Map<number, KursProgressDocument>();
   const rawResults: Array<ReturnType<typeof normalizeStoredResultRow>> = [];
@@ -881,12 +912,65 @@ export async function getCourseAnalyticsSummary(options?: {
       }
     }
 
+    const allNormalized: Array<ReturnType<typeof normalizeStoredResultRow>> = [];
     for (const d of resultDocs) {
       const norm = normalizeStoredResultRow(d.data() || {});
       if (norm.trackId === "asosiy") continue;
       if (trackFilter !== "all" && norm.trackId !== trackFilter) continue;
-      if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
-      rawResults.push(norm);
+      allNormalized.push(norm);
+    }
+
+    if (chatIdFilter !== null) {
+      const cohortUserIds = new Set<number>();
+      const groupPlayerInfo = new Map<number, { firstName: string; tracks: Set<KursTrackId> }>();
+
+      for (const p of activeParticipants) {
+        if (p.cohortGroupId === chatIdFilter) {
+          cohortUserIds.add(p.userId);
+        }
+      }
+      for (const norm of allNormalized) {
+        if (norm.chatId === chatIdFilter && norm.userId > 0) {
+          cohortUserIds.add(norm.userId);
+          const info = groupPlayerInfo.get(norm.userId) || {
+            firstName: norm.firstName,
+            tracks: new Set<KursTrackId>(),
+          };
+          if (norm.trackId !== "asosiy") info.tracks.add(norm.trackId);
+          groupPlayerInfo.set(norm.userId, info);
+        }
+      }
+
+      activeParticipants = activeParticipants.filter((p) => cohortUserIds.has(p.userId));
+      const existingSet = new Set(activeParticipants.map((p) => p.userId));
+      for (const [uid, info] of groupPlayerInfo.entries()) {
+        if (!existingSet.has(uid)) {
+          activeParticipants.push({
+            userId: uid,
+            ism: info.firstName,
+            qoshilgan: "",
+            qoshgan: "guruh",
+            bloklangan: false,
+            tracks: info.tracks.size > 0 ? Array.from(info.tracks) : ["k0_ch1"],
+            cohortGroupId: chatIdFilter,
+          });
+        }
+      }
+
+      for (const norm of allNormalized) {
+        if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
+        if (norm.scope === "group") {
+          if (norm.chatId !== chatIdFilter) continue;
+        } else if (!cohortUserIds.has(norm.userId)) {
+          continue;
+        }
+        rawResults.push(norm);
+      }
+    } else {
+      for (const norm of allNormalized) {
+        if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
+        rawResults.push(norm);
+      }
     }
   }
 
@@ -1039,7 +1123,7 @@ export async function getCourseAnalyticsSummary(options?: {
     const passedSet = new Set<string>(rawUa?.passedSet || []);
     let latestIso = rawUa?.lastAt || null;
 
-    if (prog?.items) {
+    if (prog?.items && chatIdFilter === null) {
       for (const item of Object.values(prog.items)) {
         if (trackFilter !== "all" && item.trackId !== trackFilter) continue;
         if (scopeFilter !== "all" && item.scope !== scopeFilter) continue;
@@ -1116,6 +1200,7 @@ export async function getCourseAnalyticsSummary(options?: {
   return {
     trackId: trackFilter,
     scope: scopeFilter,
+    ...(chatIdFilter !== null ? { chatId: chatIdFilter } : {}),
     days,
     passiveDays,
     kpis: {
@@ -1152,10 +1237,15 @@ export function escapeCsvCell(raw: unknown): string {
 export async function buildKursResultsCsvExport(options?: {
   trackId?: KursTrackId | "all";
   scope?: ResultScope | "all";
+  chatId?: number | null;
   type?: "summary" | "attempts";
 }): Promise<string> {
   const trackFilter = options?.trackId || "all";
   const scopeFilter = options?.scope || "all";
+  const chatIdFilter =
+    typeof options?.chatId === "number" && Number.isInteger(options.chatId) && options.chatId < 0
+      ? options.chatId
+      : null;
   const exportType = options?.type || "summary";
   const BOM = "\uFEFF";
 
@@ -1164,11 +1254,26 @@ export async function buildKursResultsCsvExport(options?: {
     const rows: Array<ReturnType<typeof normalizeStoredResultRow>> = [];
     if (db) {
       const resultDocs = await fetchRecentResultsDocs(db, 2000);
+      const cohortUsers = new Set<number>();
+      if (chatIdFilter !== null) {
+        const parts = await loadAllActiveKursParticipants(trackFilter);
+        for (const p of parts) {
+          if (p.cohortGroupId === chatIdFilter) cohortUsers.add(p.userId);
+        }
+        for (const doc of resultDocs) {
+          const norm = normalizeStoredResultRow(doc.data() || {});
+          if (norm.chatId === chatIdFilter && norm.userId > 0) cohortUsers.add(norm.userId);
+        }
+      }
       for (const doc of resultDocs) {
         const norm = normalizeStoredResultRow(doc.data() || {});
         if (norm.trackId === "asosiy") continue;
         if (trackFilter !== "all" && norm.trackId !== trackFilter) continue;
         if (scopeFilter !== "all" && norm.scope !== scopeFilter) continue;
+        if (chatIdFilter !== null) {
+          if (norm.scope === "group" && norm.chatId !== chatIdFilter) continue;
+          if (norm.scope === "private" && !cohortUsers.has(norm.userId)) continue;
+        }
         rows.push(norm);
       }
     }
@@ -1221,6 +1326,7 @@ export async function buildKursResultsCsvExport(options?: {
   const analytics = await getCourseAnalyticsSummary({
     trackId: trackFilter,
     scope: scopeFilter,
+    chatId: chatIdFilter,
   });
 
   const header = [
@@ -1255,4 +1361,148 @@ export async function buildKursResultsCsvExport(options?: {
     );
   }
   return BOM + lines.join("\r\n");
+}
+
+/**
+ * Shaxsiy chat menyusida har bir dars yonida ✅/🟡/⬜ belgisini tez chiqarish uchun (1 ta hujjat o'qish!)
+ */
+export async function getUserSolvedStatusMap(
+  userId: number
+): Promise<Map<string, UserSolvedQuizBadge>> {
+  const map = new Map<string, UserSolvedQuizBadge>();
+  if (!Number.isInteger(userId) || userId <= 0) return map;
+
+  const db = getFirestoreDb();
+  if (!db) return map;
+
+  try {
+    const docSnap = await db
+      .collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS)
+      .doc(String(userId))
+      .get();
+    if (!docSnap.exists) return map;
+    const data = docSnap.data() as KursProgressDocument | undefined;
+    if (!data?.items || typeof data.items !== "object") return map;
+
+    for (const item of Object.values(data.items)) {
+      if (!item?.quizId) continue;
+      const parsed = parseKursQuizId(item.quizId);
+      const key = parsed ? parsed.quizId : item.quizId;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          bestPercentage: item.bestPercentage ?? 0,
+          passed: Boolean(item.passed),
+          attempts: item.attemptsCount ?? 1,
+        });
+      } else {
+        map.set(key, {
+          bestPercentage: Math.max(prev.bestPercentage, item.bestPercentage ?? 0),
+          passed: Boolean(prev.passed || item.passed),
+          attempts: prev.attempts + (item.attemptsCount ?? 1),
+        });
+      }
+    }
+  } catch {
+    // Menyu tezligiga va barqarorligiga ta'sir qilmasin
+  }
+  return map;
+}
+
+/**
+ * Guruhda /reyting (/top) buyrug'i uchun shu guruhdagi barcha yakunlangan testlar bo'yicha Top-N reyting
+ */
+export async function getGroupAggregateLeaderboard(
+  chatId: number,
+  limit = 10
+): Promise<GroupAggregateLeaderboard> {
+  const db = getFirestoreDb();
+  if (!db || !Number.isInteger(chatId)) {
+    return { chatId, totalSessions: 0, totalParticipants: 0, entries: [] };
+  }
+
+  try {
+    let docs: any[] = [];
+    try {
+      const snap = await db
+        .collection(FIRESTORE_COLLECTIONS.RESULTS)
+        .where("chatId", "==", chatId)
+        .limit(1000)
+        .get();
+      docs = snap.docs || [];
+    } catch {
+      const recent = await fetchRecentResultsDocs(db, 1500);
+      docs = recent.filter((d) => Number(d.data()?.chatId) === chatId);
+    }
+
+    const sessionIds = new Set<string>();
+    const byUser = new Map<
+      number,
+      {
+        userId: number;
+        firstName: string;
+        username: string | null;
+        totalScore: number;
+        totalQuestions: number;
+        attemptsCount: number;
+        pctSum: number;
+        totalTimeMs: number;
+      }
+    >();
+
+    for (const d of docs) {
+      const norm = normalizeStoredResultRow(d.data() || {});
+      if (norm.chatId !== chatId || norm.userId <= 0) continue;
+      if (norm.sessionId) sessionIds.add(norm.sessionId);
+
+      const cur = byUser.get(norm.userId) || {
+        userId: norm.userId,
+        firstName: norm.firstName,
+        username: norm.username,
+        totalScore: 0,
+        totalQuestions: 0,
+        attemptsCount: 0,
+        pctSum: 0,
+        totalTimeMs: 0,
+      };
+      if (norm.firstName && norm.firstName !== "Ishtirokchi") cur.firstName = norm.firstName;
+      if (norm.username) cur.username = norm.username;
+      cur.totalScore += norm.score;
+      cur.totalQuestions += norm.totalQuestions;
+      cur.attemptsCount += 1;
+      cur.pctSum += norm.percentage;
+      cur.totalTimeMs += norm.totalTimeMs;
+      byUser.set(norm.userId, cur);
+    }
+
+    const sorted = Array.from(byUser.values()).sort((a, b) => {
+      if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+      const avgA = a.attemptsCount > 0 ? a.pctSum / a.attemptsCount : 0;
+      const avgB = b.attemptsCount > 0 ? b.pctSum / b.attemptsCount : 0;
+      if (avgB !== avgA) return avgB - avgA;
+      return a.totalTimeMs - b.totalTimeMs;
+    });
+
+    const entries: GroupAggregateLeaderboardEntry[] = sorted.slice(0, Math.max(1, limit)).map((u, idx) => ({
+      rank: idx + 1,
+      userId: u.userId,
+      firstName: u.firstName || `Ishtirokchi ${u.userId}`,
+      username: u.username,
+      totalScore: u.totalScore,
+      totalQuestions: u.totalQuestions,
+      attemptsCount: u.attemptsCount,
+      avgPercentage: u.attemptsCount > 0 ? Math.round(u.pctSum / u.attemptsCount) : 0,
+      totalTimeSeconds: Math.round(u.totalTimeMs / 100) / 10,
+    }));
+
+    return {
+      chatId,
+      totalSessions: sessionIds.size,
+      totalParticipants: byUser.size,
+      entries,
+    };
+  } catch (err) {
+    console.error(`[ProgressService] Guruh reytingini hisoblashda xatolik (chatId: ${chatId}):`, err);
+    return { chatId, totalSessions: 0, totalParticipants: 0, entries: [] };
+  }
 }

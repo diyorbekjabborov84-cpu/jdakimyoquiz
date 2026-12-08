@@ -83,10 +83,26 @@ export function getContentTypeUiMeta(tur: string | null | undefined) {
 }
 
 export const GROUP_MODE_LABELS: Record<GroupShellMode, string> = {
-  asosiy: "🟢 Asosiy (6 bo'limli menyu)",
+  asosiy: "🟢 Asosiy (@jdaquizkod ommaviy)",
   kurs: "📘 Kurs (1-bo'lim eski)",
   kurs_k0_ch1: "📘 Kurs: Kimyo 0 dan (1-bo'lim)",
   kurs_k0_ch2: "📗 Kurs: Kimyo 0 dan (2-bo'lim)",
   kurs_org_0: "🧪 Kurs: Organik kimyo 0 dan",
   ochiq_emas: "⚪ O'chirilgan (javob bermaydi)",
 };
+
+export const QUIZ_BOLIM_LABELS: Record<string, string> = {
+  kolloid: "🧪 Kolloid kimyo",
+  organik: "🧬 Organik kimyo",
+  "8_sinf": "📘 8-sinf kimyo",
+  "9_sinf": "📗 9-sinf kimyo",
+  rus_tili: "🇷🇺 Rus tili",
+  tarix: "🏛 Tarix",
+  dinshunoslik: "📖 Dinshunoslik",
+  boshqalar: "📚 Boshqa fanlar",
+};
+
+export function getQuizBolimLabel(bolim: string): string {
+  const key = (bolim || "boshqalar").toLowerCase();
+  return QUIZ_BOLIM_LABELS[key] || `📂 ${bolim}`;
+}

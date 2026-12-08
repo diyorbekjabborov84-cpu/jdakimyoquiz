@@ -28,10 +28,14 @@ import {
   isValidPassThresholdPercent,
   getTrackEffectiveSettings,
   groupModeFromTrackId,
+  resolveTrackIdFromGroupMode,
   normalizeAdminContact,
+  GroupShellMode,
   TrackSettings,
 } from "../settings/botSettings.js";
 import {
+  getGroupAccessConfig,
+  setGroupAccessConfig,
   setGroupShellMode,
   listKursParticipants,
   addKursParticipant,
@@ -40,13 +44,21 @@ import {
 } from "../shell/shell.js";
 import {
   getKursDarslarAdminMeta,
+  getKursItemByQuizId,
+  getKursLessonSafePreview,
+  getKursTrackMeta,
   getKursTracksSummary,
   isValidKursContentType,
   isValidKursTrackId,
   KursContentType,
   KursTrackId,
+  parseKursQuizId,
   reloadKursDarslar,
+  updateKursLessonConfig,
 } from "../kurs/kursRepository.js";
+import { allQuizzes, getQuizById } from "../quiz/questions.js";
+import { escapeHtml, quizManager } from "../quiz/quizManager.js";
+import { Quiz } from "../quiz/types.js";
 import { uploadKursBankToFirestore } from "../kurs/yuklaScript.js";
 import {
   buildKursResultsCsvExport,
@@ -359,13 +371,41 @@ export function createAdminRouter(
     });
   });
 
-  // 2. Bosh sahifa (Overview / KPI)
+  // 2. Bosh sahifa (Overview / KPI + Jonli sessiyalar + Kurs oqimlari)
   router.get("/admin/overview", requireAdminAuth, async (_req: Request, res: Response) => {
     try {
       const stats = await getOverviewStats();
+      const [kursMeta, groupsRes] = await Promise.all([
+        getKursDarslarAdminMeta().catch(() => null),
+        getGroupsList({ limit: 100 }).catch(() => null),
+      ]);
+      const liveSessions = quizManager.getActiveSessionsOverview();
+      const courseCohorts = (groupsRes?.groups || [])
+        .filter((g) => resolveTrackIdFromGroupMode(g.mode) !== null && g.status === "active")
+        .map((g) => {
+          const trackId = resolveTrackIdFromGroupMode(g.mode)!;
+          const totalTrackLessons = kursMeta
+            ? kursMeta.darslar.filter((d) => d.trackId === trackId && d.faol !== false).length
+            : 0;
+          return {
+            chatId: g.chatId,
+            title: g.title,
+            mode: g.mode,
+            trackId,
+            cohortLabel: g.cohortLabel ?? null,
+            unlockedCount: Array.isArray(g.unlockedQuizIds) ? g.unlockedQuizIds.length : null,
+            totalTrackLessons,
+            memberCount: g.memberCount,
+            lastActivity: g.lastActivity,
+          };
+        });
+
       return res.status(200).json({
         ok: true,
         stats,
+        liveSessions,
+        courseCohorts,
+        kursCacheLoadedAt: kursMeta?.lastLoadedAt ?? null,
         health: {
           service: "jda-kimyo-quiz",
           status: "ok",
@@ -438,8 +478,41 @@ export function createAdminRouter(
       });
     }
 
+    const hasCohortLabel = req.body?.cohortLabel !== undefined;
+    const hasUnlocked = req.body?.unlockedQuizIds !== undefined;
+    if (
+      hasCohortLabel &&
+      req.body.cohortLabel !== null &&
+      typeof req.body.cohortLabel !== "string"
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_COHORT_LABEL",
+        message: "cohortLabel matn yoki null bo'lishi kerak.",
+      });
+    }
+    if (
+      hasUnlocked &&
+      req.body.unlockedQuizIds !== null &&
+      (!Array.isArray(req.body.unlockedQuizIds) ||
+        req.body.unlockedQuizIds.some((id: unknown) => typeof id !== "string"))
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_UNLOCKED_QUIZ_IDS",
+        message: "unlockedQuizIds string massiv yoki null bo'lishi kerak.",
+      });
+    }
+
     try {
-      const updated = await setGroupShellMode(chatId, mode);
+      const updated =
+        hasCohortLabel || hasUnlocked
+          ? await setGroupAccessConfig(chatId, {
+              mode,
+              ...(hasCohortLabel ? { cohortLabel: req.body.cohortLabel } : {}),
+              ...(hasUnlocked ? { unlockedQuizIds: req.body.unlockedQuizIds } : {}),
+            })
+          : await setGroupShellMode(chatId, mode);
       const adminSession = (req as any).adminSession;
       const adminName = adminSession?.username || adminSession?.adminId || "admin";
       await recordAuditLog({
@@ -453,6 +526,316 @@ export function createAdminRouter(
         ok: false,
         error: "GROUP_MODE_UPDATE_FAILED",
         message: err?.message || "Guruh rejimini yangilashda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 3.2. Guruh oqim nomi (cohortLabel) va ochiq testlar ro'yxatini (unlockedQuizIds) boshqarish
+  router.patch("/admin/groups/:chatId/access", requireAdminAuth, async (req: Request, res: Response) => {
+    const rawChatId = String(req.params.chatId || "").trim();
+    const chatId = Number(rawChatId);
+    if (!rawChatId || !Number.isInteger(chatId)) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_CHAT_ID",
+        message: "Guruh chatId butun son bo'lishi kerak.",
+      });
+    }
+
+    const body = req.body || {};
+    const hasMode = body.mode !== undefined;
+    const hasCohortLabel = body.cohortLabel !== undefined;
+    const hasUnlocked = body.unlockedQuizIds !== undefined;
+
+    if (!hasMode && !hasCohortLabel && !hasUnlocked) {
+      return res.status(400).json({
+        ok: false,
+        error: "EMPTY_ACCESS_PATCH",
+        message: "mode, cohortLabel yoki unlockedQuizIds maydonlaridan kamida bittasi yuborilishi shart.",
+      });
+    }
+
+    if (hasMode && !isValidGroupMode(body.mode)) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_GROUP_MODE",
+        message: "mode qiymati noto'g'ri.",
+      });
+    }
+
+    if (hasCohortLabel && body.cohortLabel !== null && typeof body.cohortLabel !== "string") {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_COHORT_LABEL",
+        message: "cohortLabel matn yoki null bo'lishi kerak.",
+      });
+    }
+
+    if (
+      hasUnlocked &&
+      body.unlockedQuizIds !== null &&
+      (!Array.isArray(body.unlockedQuizIds) ||
+        body.unlockedQuizIds.some((id: unknown) => typeof id !== "string"))
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_UNLOCKED_QUIZ_IDS",
+        message: "unlockedQuizIds test ID laridan iborat massiv yoki null bo'lishi kerak.",
+      });
+    }
+
+    try {
+      const updated = await setGroupAccessConfig(chatId, {
+        ...(hasMode ? { mode: body.mode as GroupShellMode } : {}),
+        ...(hasCohortLabel ? { cohortLabel: body.cohortLabel } : {}),
+        ...(hasUnlocked ? { unlockedQuizIds: body.unlockedQuizIds } : {}),
+      });
+      const adminSession = (req as any).adminSession;
+      const adminName = adminSession?.username || adminSession?.adminId || "admin";
+      await recordAuditLog({
+        admin: adminName,
+        action: "GROUP_ACCESS_UPDATE",
+        details: {
+          chatId,
+          mode: updated.mode,
+          cohortLabel: updated.cohortLabel,
+          unlockedCount: updated.unlockedQuizIds ? updated.unlockedQuizIds.length : "all",
+        },
+      });
+      return res.status(200).json({ ok: true, ...updated });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "GROUP_ACCESS_UPDATE_FAILED",
+        message: err?.message || "Guruh ochiq testlar sozlamasini saqlashda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 3.3. Admin Paneldan tanlangan guruhda testni 1-klikda boshlash yoki e'lon kartochkasini yuborish
+  router.post("/admin/groups/:chatId/start-quiz", requireAdminAuth, async (req: Request, res: Response) => {
+    const rawChatId = String(req.params.chatId || "").trim();
+    const chatId = Number(rawChatId);
+    if (!rawChatId || !Number.isInteger(chatId) || chatId >= 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_CHAT_ID",
+        message: "Telegram guruh chatId manfiy butun son bo'lishi kerak.",
+      });
+    }
+
+    const rawQuizId = typeof req.body?.quizId === "string" ? req.body.quizId.trim() : "";
+    if (!rawQuizId) {
+      return res.status(400).json({
+        ok: false,
+        error: "QUIZ_ID_REQUIRED",
+        message: "Boshlanadigan test ID (quizId) ko'rsatilishi shart.",
+      });
+    }
+
+    const actionRaw = req.body?.action !== undefined ? String(req.body.action).trim() : "start";
+    if (actionRaw !== "start" && actionRaw !== "announce") {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_ACTION",
+        message: "action faqat 'start' yoki 'announce' bo'lishi mumkin.",
+      });
+    }
+    const action: "start" | "announce" = actionRaw;
+    const autoUnlock = Boolean(req.body?.autoUnlock);
+
+    if (!telegramApi || typeof telegramApi.sendMessage !== "function") {
+      return res.status(503).json({
+        ok: false,
+        error: "TELEGRAM_API_UNAVAILABLE",
+        message: "Telegram bot ulanishi faol emas.",
+      });
+    }
+
+    try {
+      const groupCfg = await getGroupAccessConfig(chatId);
+      if (groupCfg.mode === "ochiq_emas") {
+        return res.status(400).json({
+          ok: false,
+          error: "GROUP_DISABLED",
+          message: "Bu guruhda bot faol emas (ochiq_emas). Avval guruh rejimini yoqing.",
+        });
+      }
+
+      const groupTrackId = resolveTrackIdFromGroupMode(groupCfg.mode);
+      const parsedKurs = parseKursQuizId(rawQuizId);
+      let quiz: Quiz;
+      let isCourseQuiz = false;
+
+      if (parsedKurs) {
+        isCourseQuiz = true;
+        if (!groupTrackId) {
+          return res.status(400).json({
+            ok: false,
+            error: "INCOMPATIBLE_GROUP_MODE",
+            message: "Kurs testini ommaviy (asosiy) guruhda boshlab bo'lmaydi. Avval guruhni mos kurs rejimiga o'tkazing.",
+          });
+        }
+        if (groupTrackId !== parsedKurs.trackId) {
+          return res.status(400).json({
+            ok: false,
+            error: "INCOMPATIBLE_GROUP_MODE",
+            message: `Bu guruh «${getKursTrackMeta(groupTrackId).shortTitle}» bo'limiga biriktirilgan, tanlangan test esa boshqa bo'limga tegishli.`,
+          });
+        }
+
+        await getKursDarslarAdminMeta();
+        const loadedItem = getKursItemByQuizId(parsedKurs.quizId);
+        if (!loadedItem || !loadedItem.quiz) {
+          return res.status(404).json({
+            ok: false,
+            error: "QUIZ_NOT_FOUND",
+            message: `Kurs testi topilmadi: ${parsedKurs.quizId}`,
+          });
+        }
+        if (loadedItem.faol === false) {
+          return res.status(400).json({
+            ok: false,
+            error: "QUIZ_INACTIVE",
+            message: "Ushbu kurs testi hozirda yashirilgan (faol emas). Avval uni faollashtiring.",
+          });
+        }
+
+        if (
+          Array.isArray(groupCfg.unlockedQuizIds) &&
+          !groupCfg.unlockedQuizIds.includes(parsedKurs.quizId)
+        ) {
+          if (autoUnlock) {
+            await setGroupAccessConfig(chatId, {
+              unlockedQuizIds: [...groupCfg.unlockedQuizIds, parsedKurs.quizId],
+            });
+          } else {
+            return res.status(400).json({
+              ok: false,
+              error: "QUIZ_LOCKED_FOR_GROUP",
+              message: "Ushbu test bu guruh (oqim) uchun hali ochilmagan. «Avtomatik ochib yuborish» katakchasini belgilang yoki Ochiq testlar oynasidan qo'shing.",
+            });
+          }
+        }
+
+        const settings = await getBotSettings();
+        const trackSettings = getTrackEffectiveSettings(settings, parsedKurs.trackId);
+        const kursTimeSec = trackSettings.questionTimeSeconds || 25;
+        const passThresholdPercent = loadedItem.hasCustomPassThreshold
+          ? loadedItem.otishChegarasiFoiz
+          : trackSettings.passThresholdPercent;
+
+        quiz = {
+          ...loadedItem.quiz,
+          trackId: parsedKurs.trackId,
+          tur: parsedKurs.tur,
+          darsNumber: parsedKurs.dars,
+          passThresholdPercent,
+          questions: loadedItem.quiz.questions.map((q) => ({
+            ...q,
+            timeLimitSeconds: kursTimeSec,
+          })),
+        };
+      } else {
+        if (groupTrackId) {
+          return res.status(400).json({
+            ok: false,
+            error: "INCOMPATIBLE_GROUP_MODE",
+            message: "Yopiq kurs guruhida ommaviy (asosiy) testlarni boshlab bo'lmaydi.",
+          });
+        }
+        const found = getQuizById(rawQuizId);
+        if (!found) {
+          return res.status(404).json({
+            ok: false,
+            error: "QUIZ_NOT_FOUND",
+            message: `Bunday ommaviy test topilmadi: ${rawQuizId}`,
+          });
+        }
+        quiz = found;
+      }
+
+      const adminSession = (req as any).adminSession;
+      const adminName = adminSession?.username || adminSession?.adminId || "admin";
+
+      if (action === "announce") {
+        const timeSec = quiz.questions[0]?.timeLimitSeconds || (isCourseQuiz ? 25 : 20);
+        const text = isCourseQuiz
+          ? `📣 <b>Yangi test e’loni!</b>\n\n` +
+            `📘 <b>${escapeHtml(quiz.title)}</b>\n` +
+            `${escapeHtml(quiz.description)}\n\n` +
+            `📊 Savollar: <b>${quiz.questions.length} ta</b>\n` +
+            `⏱ Har bir savolga: <b>${timeSec} soniya</b>\n` +
+            `🎯 O‘tish chegarasi: <b>${quiz.passThresholdPercent ?? 75}%</b>\n\n` +
+            `👇 Tayyor bo‘lsangiz, pastdagi tugmani bosing:`
+          : `📣 <b>Guruh viktorinasi e’loni!</b>\n\n` +
+            `🧪 <b>${escapeHtml(quiz.title)}</b>\n` +
+            `${escapeHtml(quiz.description)}\n\n` +
+            `📊 Savollar: <b>${quiz.questions.length} ta</b>\n` +
+            `⏱ Har bir savolga: <b>${timeSec} soniya</b>\n` +
+            `💻 Buyruq: <code>/quiz_${escapeHtml(quiz.id)}</code>\n\n` +
+            `👇 Viktorinani boshlash uchun tugmani bosing:`;
+
+        const callbackData = isCourseQuiz ? `m:k:run:${quiz.id}` : `m:a:run:${quiz.id}`;
+        await telegramApi.sendMessage(chatId, text, {
+          parse_mode: "HTML",
+          reply_markup: {
+            inline_keyboard: [[{ text: "▶️ Testni boshlash", callback_data: callbackData }]],
+          },
+        });
+
+        await recordAuditLog({
+          admin: adminName,
+          action: "ADMIN_GROUP_QUIZ_LAUNCH",
+          details: { chatId, quizId: quiz.id, launchType: "announce", autoUnlock },
+        });
+
+        return res.status(200).json({
+          ok: true,
+          action: "announce",
+          queued: false,
+          quizId: quiz.id,
+          quizTitle: quiz.title,
+          message: "Test e'lon kartochkasi guruhga muvaffaqiyatli yuborildi!",
+        });
+      }
+
+      const startRes = await quizManager.startQuiz(chatId, quiz, telegramApi, true);
+      if (!startRes.success) {
+        return res.status(409).json({
+          ok: false,
+          error: "QUIZ_SESSION_CONFLICT",
+          message: startRes.message,
+        });
+      }
+
+      await recordAuditLog({
+        admin: adminName,
+        action: "ADMIN_GROUP_QUIZ_LAUNCH",
+        details: {
+          chatId,
+          quizId: quiz.id,
+          launchType: "start",
+          queued: Boolean(startRes.queued),
+          autoUnlock,
+        },
+      });
+
+      return res.status(200).json({
+        ok: true,
+        action: "start",
+        queued: Boolean(startRes.queued),
+        quizId: quiz.id,
+        quizTitle: quiz.title,
+        message: startRes.queued
+          ? startRes.message
+          : "Test guruhda muvaffaqiyatli boshlandi!",
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "GROUP_QUIZ_LAUNCH_FAILED",
+        message: err?.message || "Guruhda testni boshlashda xatolik yuz berdi.",
       });
     }
   });
@@ -899,6 +1282,41 @@ export function createAdminRouter(
       tracks = req.body.tracks;
     }
 
+    let cohortGroupId: number | null | undefined;
+    if (req.body?.cohortGroupId !== undefined) {
+      if (req.body.cohortGroupId === null || req.body.cohortGroupId === "") {
+        cohortGroupId = null;
+      } else {
+        const parsedCohort = Number(req.body.cohortGroupId);
+        if (!Number.isInteger(parsedCohort) || parsedCohort >= 0) {
+          return res.status(400).json({
+            ok: false,
+            error: "INVALID_COHORT_GROUP_ID",
+            message: "cohortGroupId manfiy butun son (guruh chatId) yoki null bo'lishi kerak.",
+          });
+        }
+        cohortGroupId = parsedCohort;
+      }
+    }
+
+    let unlockedQuizIds: string[] | null | undefined;
+    if (req.body?.unlockedQuizIds !== undefined) {
+      if (req.body.unlockedQuizIds === null) {
+        unlockedQuizIds = null;
+      } else if (
+        Array.isArray(req.body.unlockedQuizIds) &&
+        req.body.unlockedQuizIds.every((id: unknown) => typeof id === "string")
+      ) {
+        unlockedQuizIds = req.body.unlockedQuizIds;
+      } else {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_UNLOCKED_QUIZ_IDS",
+          message: "unlockedQuizIds string massiv yoki null bo'lishi kerak.",
+        });
+      }
+    }
+
     try {
       const adminSession = (req as any).adminSession;
       const adminName = adminSession?.username || adminSession?.adminId || "admin";
@@ -907,11 +1325,18 @@ export function createAdminRouter(
         ism,
         qoshgan: "admin",
         tracks,
+        ...(cohortGroupId !== undefined ? { cohortGroupId } : {}),
+        ...(unlockedQuizIds !== undefined ? { unlockedQuizIds } : {}),
       });
       await recordAuditLog({
         admin: adminName,
         action: "KURS_PARTICIPANT_ADD",
-        details: { userId, ism, tracks: participant.tracks },
+        details: {
+          userId,
+          ism,
+          tracks: participant.tracks,
+          ...(participant.cohortGroupId ? { cohortGroupId: participant.cohortGroupId } : {}),
+        },
       });
       return res.status(200).json({ ok: true, participant });
     } catch (err: any) {
@@ -937,12 +1362,14 @@ export function createAdminRouter(
     const hasBloklangan = body.bloklangan !== undefined;
     const hasTracks = body.tracks !== undefined;
     const hasIsm = body.ism !== undefined;
+    const hasCohortGroupId = body.cohortGroupId !== undefined;
+    const hasUnlockedQuizIds = body.unlockedQuizIds !== undefined;
 
-    if (!hasBloklangan && !hasTracks && !hasIsm) {
+    if (!hasBloklangan && !hasTracks && !hasIsm && !hasCohortGroupId && !hasUnlockedQuizIds) {
       return res.status(400).json({
         ok: false,
         error: "INVALID_BLOKLANGAN",
-        message: "Yangilash uchun bloklangan, tracks yoki ism maydonlaridan biri yuborilishi shart.",
+        message: "Yangilash uchun bloklangan, tracks, ism yoki cohortGroupId maydonlaridan biri yuborilishi shart.",
       });
     }
 
@@ -975,6 +1402,41 @@ export function createAdminRouter(
       });
     }
 
+    let cohortGroupIdPatch: number | null | undefined;
+    if (hasCohortGroupId) {
+      if (body.cohortGroupId === null || body.cohortGroupId === "") {
+        cohortGroupIdPatch = null;
+      } else {
+        const parsedCohort = Number(body.cohortGroupId);
+        if (!Number.isInteger(parsedCohort) || parsedCohort >= 0) {
+          return res.status(400).json({
+            ok: false,
+            error: "INVALID_COHORT_GROUP_ID",
+            message: "cohortGroupId manfiy butun son (guruh chatId) yoki null bo'lishi kerak.",
+          });
+        }
+        cohortGroupIdPatch = parsedCohort;
+      }
+    }
+
+    let unlockedQuizIdsPatch: string[] | null | undefined;
+    if (hasUnlockedQuizIds) {
+      if (body.unlockedQuizIds === null) {
+        unlockedQuizIdsPatch = null;
+      } else if (
+        Array.isArray(body.unlockedQuizIds) &&
+        body.unlockedQuizIds.every((id: unknown) => typeof id === "string")
+      ) {
+        unlockedQuizIdsPatch = body.unlockedQuizIds;
+      } else {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_UNLOCKED_QUIZ_IDS",
+          message: "unlockedQuizIds string massiv yoki null bo'lishi kerak.",
+        });
+      }
+    }
+
     try {
       const adminSession = (req as any).adminSession;
       const adminName = adminSession?.username || adminSession?.adminId || "admin";
@@ -982,14 +1444,20 @@ export function createAdminRouter(
         ...(hasBloklangan ? { bloklangan: body.bloklangan } : {}),
         ...(hasTracks ? { tracks: body.tracks } : {}),
         ...(hasIsm ? { ism: body.ism } : {}),
+        ...(hasCohortGroupId ? { cohortGroupId: cohortGroupIdPatch } : {}),
+        ...(hasUnlockedQuizIds ? { unlockedQuizIds: unlockedQuizIdsPatch } : {}),
       });
       await recordAuditLog({
         admin: adminName,
-        action: hasTracks ? "KURS_PARTICIPANT_UPDATE" : "KURS_PARTICIPANT_BLOCK_TOGGLE",
+        action:
+          hasTracks || hasCohortGroupId || hasUnlockedQuizIds
+            ? "KURS_PARTICIPANT_UPDATE"
+            : "KURS_PARTICIPANT_BLOCK_TOGGLE",
         details: {
           userId,
           ...(hasBloklangan ? { bloklangan: body.bloklangan } : {}),
           ...(hasTracks ? { tracks: participant.tracks } : {}),
+          ...(hasCohortGroupId ? { cohortGroupId: participant.cohortGroupId ?? null } : {}),
         },
       });
       return res.status(200).json({ ok: true, participant });
@@ -1075,6 +1543,118 @@ export function createAdminRouter(
         ok: false,
         error: "KURS_LESSONS_FETCH_FAILED",
         message: "Kurs darslarini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 9.2.1. Alohida kurs darsi xavfsiz ko'rinishi (savollar va mashqlar — javob kalitlarisiz!)
+  router.get("/admin/kurs/darslar/:quizId", requireAdminAuth, async (req: Request, res: Response) => {
+    const rawQuizId = String(req.params.quizId || "").trim();
+    if (!rawQuizId || !parseKursQuizId(rawQuizId)) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_QUIZ_ID",
+        message: "Noto'g'ri kurs darsi ID formati.",
+      });
+    }
+
+    try {
+      const preview = await getKursLessonSafePreview(rawQuizId);
+      if (!preview) {
+        return res.status(404).json({
+          ok: false,
+          error: "KURS_LESSON_NOT_FOUND",
+          message: "Ushbu kurs darsi topilmadi.",
+        });
+      }
+      return res.status(200).json({ ok: true, ...preview });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "KURS_LESSON_PREVIEW_FAILED",
+        message: err?.message || "Kurs darsi savollarini olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 9.2.2. Alohida kurs darsi holatini (faol/yashirin, o'tish chegarasi, mavzu) yangilash
+  router.patch("/admin/kurs/darslar/:quizId", requireAdminAuth, async (req: Request, res: Response) => {
+    const rawQuizId = String(req.params.quizId || "").trim();
+    if (!rawQuizId || !parseKursQuizId(rawQuizId)) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_QUIZ_ID",
+        message: "Noto'g'ri kurs darsi ID formati.",
+      });
+    }
+
+    const body = req.body || {};
+    const hasFaol = body.faol !== undefined;
+    const hasPass = body.otishChegarasiFoiz !== undefined;
+    const hasMavzu = body.mavzu !== undefined;
+
+    if (!hasFaol && !hasPass && !hasMavzu) {
+      return res.status(400).json({
+        ok: false,
+        error: "EMPTY_LESSON_PATCH",
+        message: "faol, otishChegarasiFoiz yoki mavzu maydonlaridan kamida bittasi yuborilishi shart.",
+      });
+    }
+
+    if (hasFaol && typeof body.faol !== "boolean") {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_FAOL",
+        message: "faol boolean (true yoki false) bo'lishi kerak.",
+      });
+    }
+
+    let parsedPass: number | undefined;
+    if (hasPass) {
+      parsedPass = Number(body.otishChegarasiFoiz);
+      if (!Number.isInteger(parsedPass) || parsedPass < 1 || parsedPass > 100) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_PASS_THRESHOLD",
+          message: "otishChegarasiFoiz 1 va 100 orasidagi butun son bo'lishi kerak.",
+        });
+      }
+    }
+
+    if (hasMavzu && (typeof body.mavzu !== "string" || !body.mavzu.trim())) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_MAVZU",
+        message: "mavzu bo'sh bo'lmagan matn bo'lishi kerak.",
+      });
+    }
+
+    try {
+      const lesson = await updateKursLessonConfig(rawQuizId, {
+        ...(hasFaol ? { faol: body.faol } : {}),
+        ...(parsedPass !== undefined ? { otishChegarasiFoiz: parsedPass } : {}),
+        ...(hasMavzu ? { mavzu: body.mavzu.trim() } : {}),
+      });
+      const adminSession = (req as any).adminSession;
+      const adminName = adminSession?.username || adminSession?.adminId || "admin";
+      await recordAuditLog({
+        admin: adminName,
+        action: "KURS_LESSON_CONFIG_UPDATE",
+        details: {
+          quizId: lesson.quizId,
+          ...(hasFaol ? { faol: lesson.faol } : {}),
+          ...(parsedPass !== undefined ? { otishChegarasiFoiz: lesson.otishChegarasiFoiz } : {}),
+          ...(hasMavzu ? { mavzu: lesson.mavzu } : {}),
+        },
+      });
+      return res.status(200).json({ ok: true, lesson });
+    } catch (err: any) {
+      const msg = String(err?.message || "");
+      const status = msg.includes("topilmadi") ? 404 : 400;
+      return res.status(status).json({
+        ok: false,
+        error: status === 404 ? "KURS_LESSON_NOT_FOUND" : "KURS_LESSON_UPDATE_FAILED",
+        message: msg || "Kurs darsi sozlamasini yangilashda xatolik yuz berdi.",
       });
     }
   });
@@ -1214,6 +1794,27 @@ export function createAdminRouter(
     }
   );
 
+  const parseOptionalCohortChatIdQuery = (
+    raw: unknown
+  ): { ok: true; value: number | undefined } | { ok: false; error: string; message: string } => {
+    if (raw === undefined || raw === null) {
+      return { ok: true, value: undefined };
+    }
+    const trimmed = String(raw).trim();
+    if (!trimmed || trimmed === "all") {
+      return { ok: true, value: undefined };
+    }
+    const num = Number(trimmed);
+    if (!Number.isInteger(num) || num >= 0) {
+      return {
+        ok: false,
+        error: "INVALID_CHAT_ID",
+        message: "Guruh chatId manfiy butun son bo'lishi kerak.",
+      };
+    }
+    return { ok: true, value: num };
+  };
+
   router.get("/admin/kurs/analitika", requireAdminAuth, async (req: Request, res: Response) => {
     const trackParsed = parseTrackFilterQuery(req.query.trackId, false);
     if (!trackParsed.ok) {
@@ -1222,6 +1823,10 @@ export function createAdminRouter(
     const scopeParsed = parseResultScopeQuery(req.query.scope);
     if (!scopeParsed.ok) {
       return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
+    }
+    const chatParsed = parseOptionalCohortChatIdQuery(req.query.chatId);
+    if (!chatParsed.ok) {
+      return res.status(400).json({ ok: false, error: chatParsed.error, message: chatParsed.message });
     }
 
     const daysRaw = typeof req.query.days === "string" ? parseInt(req.query.days, 10) : undefined;
@@ -1232,13 +1837,27 @@ export function createAdminRouter(
       passiveRaw !== undefined && Number.isFinite(passiveRaw) && passiveRaw > 0 ? passiveRaw : undefined;
 
     try {
-      const summary = await getCourseAnalyticsSummary({
-        trackId: trackParsed.value,
-        scope: scopeParsed.value,
-        days,
-        passiveDays,
-      });
-      return res.status(200).json({ ok: true, ...summary });
+      const [summary, groupsRes] = await Promise.all([
+        getCourseAnalyticsSummary({
+          trackId: trackParsed.value,
+          scope: scopeParsed.value,
+          days,
+          passiveDays,
+          chatId: chatParsed.value,
+        }),
+        getGroupsList({ limit: 100 }).catch(() => null),
+      ]);
+      const courseGroups = (groupsRes?.groups || [])
+        .filter((g) => resolveTrackIdFromGroupMode(g.mode) !== null)
+        .map((g) => ({
+          chatId: g.chatId,
+          title: g.title,
+          mode: g.mode,
+          trackId: resolveTrackIdFromGroupMode(g.mode)!,
+          cohortLabel: g.cohortLabel ?? null,
+          unlockedCount: Array.isArray(g.unlockedQuizIds) ? g.unlockedQuizIds.length : null,
+        }));
+      return res.status(200).json({ ok: true, ...summary, courseGroups });
     } catch (err: any) {
       return res.status(500).json({
         ok: false,
@@ -1253,6 +1872,10 @@ export function createAdminRouter(
     if (!trackParsed.ok) {
       return res.status(400).json({ ok: false, error: trackParsed.error, message: trackParsed.message });
     }
+    const chatParsed = parseOptionalCohortChatIdQuery(req.query.chatId);
+    if (!chatParsed.ok) {
+      return res.status(400).json({ ok: false, error: chatParsed.error, message: chatParsed.message });
+    }
 
     const daysQuery = req.query.days ?? req.query.passiveDays;
     const daysRaw = typeof daysQuery === "string" ? parseInt(daysQuery, 10) : undefined;
@@ -1263,10 +1886,12 @@ export function createAdminRouter(
       const summary = await getCourseAnalyticsSummary({
         trackId: trackParsed.value,
         passiveDays,
+        chatId: chatParsed.value,
       });
       return res.status(200).json({
         ok: true,
         trackId: summary.trackId,
+        chatId: chatParsed.value ?? null,
         passiveDays: summary.passiveDays,
         count: summary.passiveParticipants.length,
         items: summary.passiveParticipants,
@@ -1289,6 +1914,10 @@ export function createAdminRouter(
     if (!scopeParsed.ok) {
       return res.status(400).json({ ok: false, error: scopeParsed.error, message: scopeParsed.message });
     }
+    const chatParsed = parseOptionalCohortChatIdQuery(req.query.chatId);
+    if (!chatParsed.ok) {
+      return res.status(400).json({ ok: false, error: chatParsed.error, message: chatParsed.message });
+    }
 
     let exportType: "summary" | "attempts" = "summary";
     if (typeof req.query.type === "string" && req.query.type.trim()) {
@@ -1308,8 +1937,10 @@ export function createAdminRouter(
         trackId: trackParsed.value,
         scope: scopeParsed.value,
         type: exportType,
+        chatId: chatParsed.value,
       });
-      const filename = `kurs-natijalar-${trackParsed.value}-${scopeParsed.value}-${exportType}.csv`;
+      const cohortSuffix = chatParsed.value ? `-g${Math.abs(chatParsed.value)}` : "";
+      const filename = `kurs-natijalar-${trackParsed.value}-${scopeParsed.value}${cohortSuffix}-${exportType}.csv`;
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
       return res.status(200).send(csv);
@@ -1320,6 +1951,82 @@ export function createAdminRouter(
         message: err?.message || "CSV eksport qilishda xatolik yuz berdi.",
       });
     }
+  });
+
+  // 9.4. Ommaviy (asosiy) testlar katalogi va xavfsiz ko'rib chiqish (javob kalitlari qaytarilmaydi!)
+  router.get("/admin/quizzes", requireAdminAuth, async (req: Request, res: Response) => {
+    const toAdminQuizMeta = (q: Quiz) => ({
+      id: q.id,
+      title: q.title,
+      description: q.description,
+      bolim: q.bolim || "boshqalar",
+      source: q.source || null,
+      author: q.author || "@diyorbek_jabborov",
+      groupOnly: Boolean(q.groupOnly),
+      shuffle: Boolean(q.shuffle),
+      questionsCount: q.questions.length,
+      timeLimitSeconds: q.questions[0]?.timeLimitSeconds || 20,
+      hasImages: q.questions.some((item) => Boolean(item.imagePath)),
+      command: `/quiz_${q.id}`,
+    });
+
+    if (typeof req.query.quizId === "string" && req.query.quizId.trim()) {
+      const rawId = req.query.quizId.trim();
+      const found = getQuizById(rawId);
+      if (!found || !allQuizzes.some((item) => item.id === found.id)) {
+        return res.status(404).json({
+          ok: false,
+          error: "QUIZ_NOT_FOUND",
+          message: `Bunday ommaviy test topilmadi: ${rawId}`,
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        quiz: toAdminQuizMeta(found),
+        savollar: found.questions.map((item, idx) => ({
+          index: idx + 1,
+          id: item.id,
+          savol: item.question,
+          variantlar: [...item.options],
+          timeLimitSeconds: item.timeLimitSeconds,
+          hasImage: Boolean(item.imagePath),
+        })),
+      });
+    }
+
+    const bolimFilter =
+      typeof req.query.bolim === "string" && req.query.bolim.trim() && req.query.bolim.trim() !== "all"
+        ? req.query.bolim.trim().toLowerCase()
+        : undefined;
+    const searchQuery =
+      typeof req.query.q === "string" && req.query.q.trim()
+        ? req.query.q.trim().toLowerCase()
+        : undefined;
+
+    const bolimCounts: Record<string, number> = {};
+    for (const q of allQuizzes) {
+      const key = (q.bolim || "boshqalar").toLowerCase();
+      bolimCounts[key] = (bolimCounts[key] || 0) + 1;
+    }
+
+    const filtered = allQuizzes.filter((q) => {
+      const qBolim = (q.bolim || "boshqalar").toLowerCase();
+      if (bolimFilter && qBolim !== bolimFilter) return false;
+      if (searchQuery) {
+        const hay = `${q.id} ${q.title} ${q.description} ${q.source || ""} ${qBolim}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    });
+
+    return res.status(200).json({
+      ok: true,
+      total: filtered.length,
+      totalAll: allQuizzes.length,
+      bolimCounts,
+      quizzes: filtered.map(toAdminQuizMeta),
+    });
   });
 
   // 10. Audit loglari

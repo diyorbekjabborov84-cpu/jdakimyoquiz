@@ -331,14 +331,14 @@ export default function SettingsPage() {
                         )
                       }
                     >
-                      <option value="asosiy">🟢 Asosiy (6 bo&apos;limli umumiy menyu)</option>
+                      <option value="asosiy">🟢 Asosiy (@jdaquizkod ommaviy)</option>
                       <option value="ochiq_emas">⚪ O&apos;chirilgan (admin yoqmaguncha javob bermaydi)</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="form-label" htmlFor="kursQuestionTimeSelect">
-                      Eski kurs umumiy taymeri (1-bo&apos;lim sukuti)
+                      Zaxira kurs taymeri (bo&apos;lim taymeri belgilanmaganda)
                     </label>
                     <select
                       id="kursQuestionTimeSelect"
@@ -352,6 +352,9 @@ export default function SettingsPage() {
                         </option>
                       ))}
                     </select>
+                    <div style={{ fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "4px" }}>
+                      ℹ️ Asosiy ishchi taymer pastdagi «Kurs Bo&apos;limlari Kesimida Sozlamalar» kartochkalaridan olinadi.
+                    </div>
                   </div>
                 </div>
               </div>
@@ -511,9 +514,12 @@ export default function SettingsPage() {
                         <td>
                           <span
                             className={
-                              log.action.includes("BROADCAST")
+                              log.action.includes("BROADCAST") || log.action.includes("LAUNCH")
                                 ? "badge badge-success"
-                                : log.action.includes("SETTINGS") || log.action.includes("MODE")
+                                : log.action.includes("SETTINGS") ||
+                                  log.action.includes("MODE") ||
+                                  log.action.includes("ACCESS") ||
+                                  log.action.includes("CONFIG")
                                 ? "badge badge-warning"
                                 : "badge badge-next"
                             }
