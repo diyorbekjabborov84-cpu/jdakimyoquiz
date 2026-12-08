@@ -826,7 +826,11 @@ export async function handleGroupLeaderboardCommand(ctx: Context): Promise<void>
     return;
   }
 
-  const lb = await getGroupAggregateLeaderboard(chatId, 10);
+  const lb = await getGroupAggregateLeaderboard(
+    chatId,
+    10,
+    shell.shell === "kurs" ? shell.trackId : undefined
+  );
   const groupTitle = escapeHtml(((ctx.chat as any)?.title || "Guruh").trim());
 
   const lines: string[] = [];

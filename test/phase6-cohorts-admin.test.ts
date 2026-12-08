@@ -17,7 +17,11 @@ import {
   resetShellStateForTest,
   setGroupAccessConfig,
 } from "../src/shell/shell.js";
-import { recordSessionProgressToFirestore } from "../src/kurs/progressService.js";
+import {
+  getGroupAggregateLeaderboard,
+  getUserSolvedStatusMap,
+  recordSessionProgressToFirestore,
+} from "../src/kurs/progressService.js";
 import { handleStart } from "../src/bot/handlers/start.js";
 import {
   handleMenuCommand,
@@ -787,8 +791,8 @@ async function runPhase6Tests() {
   assert.ok(reytingText.includes("Aziza"));
   assert.ok(reytingText.includes("Jasur"));
 
-  // syncBotCommands tekshiruvi (default, all_private_chats, all_group_chats va admin chat)
-  await syncBotCommands(api as any, "777000");
+  // syncBotCommands tekshiruvi (default, all_private_chats, all_group_chats va all_chat_administrators)
+  await syncBotCommands(api as any);
   assert.equal(api.commandCalls.length, 4);
 
   // ---------------------------------------------------------------------------
@@ -1126,6 +1130,70 @@ async function runPhase6Tests() {
     await handleMenuCallback(ctxOrgMshDisabled);
     assert.ok(ctxOrgMshDisabled.alerts.some((a: any) => String(a.text).includes("⏸")));
     await updateBotSettings({ tracks: { org_0: { enabled: true } } });
+
+    // (g) Pass-2 Audit: kurs_progress yo'q eski o'quvchi uchun quiz_results dan zaxira badge tiklanishi
+    await db.collection(FIRESTORE_COLLECTIONS.RESULTS).doc("legacy_only_8199").set({
+      sessionId: "s_leg_8199",
+      chatId: 8199,
+      scope: "private",
+      trackId: "k0_ch1",
+      tur: "dars",
+      darsNumber: 1,
+      quizId: "KURS_D01",
+      userId: 8199,
+      firstName: "EskiTalaba",
+      score: 4,
+      totalQuestions: 4,
+      percentage: 100,
+      passed: true,
+      totalTimeMs: 9000,
+      createdAt: nowIso,
+    });
+    const legacyBadges = await getUserSolvedStatusMap(8199);
+    assert.equal(legacyBadges.get("KURS_D01")?.bestPercentage, 100);
+    assert.equal(legacyBadges.get("KURS_D01")?.passed, true);
+
+    // (h) Pass-2 Audit: kurs guruhida /reyting faqat shu kurs bo'limi testlarini hisoblaydi (eski asosiy test aralashmaydi)
+    await db.collection(FIRESTORE_COLLECTIONS.RESULTS).doc("stray_asosiy_in_kurs_grp").set({
+      sessionId: "s_stray_asosiy",
+      chatId: -1009002,
+      scope: "group",
+      trackId: "asosiy",
+      quizId: "amino_acids",
+      userId: 8177,
+      firstName: "BegonaTest",
+      score: 20,
+      totalQuestions: 21,
+      percentage: 95,
+      totalTimeMs: 5000,
+      createdAt: nowIso,
+    });
+    const kursOnlyLb = await getGroupAggregateLeaderboard(-1009002, 10, "k0_ch1");
+    assert.ok(!kursOnlyLb.entries.some((e) => e.userId === 8177));
+    assert.ok(kursOnlyLb.entries.some((e) => e.userId === 8101));
+
+    // (i) Pass-2 Audit: bot kicked/left bo'lgan guruhda start-quiz 400 GROUP_BOT_NOT_ACTIVE qaytarishi
+    await db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc("-1009099").set({
+      chatId: -1009099,
+      title: "Chiqib ketilgan guruh",
+      type: "supergroup",
+      status: "kicked",
+      mode: "asosiy",
+      lastActivity: nowIso,
+      updatedAt: nowIso,
+    });
+    const kickedLaunchRes = await bffGroupStartQuizPost(
+      makeBffReq(
+        "http://localhost:3000/api/groups/-1009099/start-quiz",
+        "POST",
+        { quizId: "amino_acids", action: "start" },
+        token
+      ),
+      { params: Promise.resolve({ chatId: "-1009099" }) }
+    );
+    assert.equal(kickedLaunchRes.status, 400);
+    const kickedLaunchJson = await kickedLaunchRes.json();
+    assert.equal(kickedLaunchJson.error, "GROUP_BOT_NOT_ACTIVE");
   } finally {
     if (prevRenderUrl === undefined) {
       delete process.env.RENDER_API_URL;

@@ -2,7 +2,7 @@ import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js"
 import { allQuizzes, getQuizById } from "../quiz/questions.js";
 import {
   getKursItemByQuizId,
-  getKursQuizzes,
+  getKursLessons,
   isValidKursTrackId,
   KursContentType,
   parseKursQuizId,
@@ -87,9 +87,10 @@ export async function getQuizResultsList(options: {
   for (const q of allQuizzes) {
     quizzesMap.set(q.id, q.title);
   }
-  for (const kq of getKursQuizzes()) {
-    if (!quizzesMap.has(kq.id)) {
-      quizzesMap.set(kq.id, kq.title);
+  for (const kl of getKursLessons()) {
+    const title = kl.quiz?.title || kl.mavzu;
+    if (!quizzesMap.has(kl.quizId)) {
+      quizzesMap.set(kl.quizId, title);
     }
   }
   const availableQuizzes = Array.from(quizzesMap.entries()).map(([id, title]) => ({ id, title }));

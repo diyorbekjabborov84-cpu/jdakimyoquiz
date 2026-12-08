@@ -20,6 +20,7 @@ export interface GroupAccessConfig {
   mode: GroupShellMode;
   cohortLabel: string | null;
   unlockedQuizIds: string[] | null;
+  status?: "active" | "left" | "kicked" | "unknown";
 }
 
 export type ShellResolution =
@@ -177,6 +178,7 @@ export async function getGroupAccessConfig(chatId: number): Promise<GroupAccessC
       unlockedQuizIds: cached.config.unlockedQuizIds
         ? [...cached.config.unlockedQuizIds]
         : null,
+      status: cached.config.status || "active",
     };
   }
 
@@ -223,12 +225,17 @@ export async function getGroupAccessConfig(chatId: number): Promise<GroupAccessC
   const unlockedQuizIds = Array.isArray(data.unlockedQuizIds)
     ? normalizeUnlockedQuizIds(data.unlockedQuizIds, trackId)
     : null;
-  const config: GroupAccessConfig = { mode, cohortLabel, unlockedQuizIds };
+  const status: GroupAccessConfig["status"] =
+    data.status === "left" || data.status === "kicked" || data.status === "unknown"
+      ? data.status
+      : "active";
+  const config: GroupAccessConfig = { mode, cohortLabel, unlockedQuizIds, status };
   groupModeCache.set(chatId, { config, expiresAt: now + GROUP_MODE_CACHE_TTL_MS });
   return {
     mode,
     cohortLabel,
     unlockedQuizIds: unlockedQuizIds ? [...unlockedQuizIds] : null,
+    status,
   };
 }
 
@@ -257,10 +264,11 @@ export async function setGroupAccessConfig(
     );
   }
 
-  const existing = await getGroupAccessConfig(chatId).catch(() => ({
+  const existing: GroupAccessConfig = await getGroupAccessConfig(chatId).catch(() => ({
     mode: "asosiy" as GroupShellMode,
     cohortLabel: null,
     unlockedQuizIds: null,
+    status: "active" as const,
   }));
 
   const nextMode: GroupShellMode = patch.mode !== undefined ? patch.mode : existing.mode;
@@ -323,6 +331,7 @@ export async function setGroupAccessConfig(
     mode: nextMode,
     cohortLabel: nextCohortLabel,
     unlockedQuizIds: nextUnlockedQuizIds ? [...nextUnlockedQuizIds] : null,
+    status: existing.status || "active",
   };
   invalidateGroupModeCache(chatId);
   groupModeCache.set(chatId, { config: savedConfig, expiresAt: Date.now() + GROUP_MODE_CACHE_TTL_MS });

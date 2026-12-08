@@ -656,6 +656,13 @@ export function createAdminRouter(
 
     try {
       const groupCfg = await getGroupAccessConfig(chatId);
+      if (groupCfg.status === "kicked" || groupCfg.status === "left") {
+        return res.status(400).json({
+          ok: false,
+          error: "GROUP_BOT_NOT_ACTIVE",
+          message: "Bot ushbu guruhda hozirda faol a'zo emas (guruhdan chiqarilgan yoki tark etgan).",
+        });
+      }
       if (groupCfg.mode === "ochiq_emas") {
         return res.status(400).json({
           ok: false,

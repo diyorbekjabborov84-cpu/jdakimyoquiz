@@ -1053,7 +1053,7 @@ export default function GroupsPage() {
                                       borderRadius: "6px",
                                       cursor: "pointer",
                                       border: checked
-                                        ? "1px solid var(--accent-primary)"
+                                        ? "1px solid var(--primary)"
                                         : "1px solid var(--border-color)",
                                       background: checked ? "rgba(56, 189, 248, 0.08)" : "transparent",
                                       opacity: lesson.faol === false ? 0.55 : 1,

@@ -1,6 +1,6 @@
 import { Context } from "grammy";
 import { trackGroupEvent } from "../../tracking/tracker.js";
-import { getGroupShellMode } from "../../shell/shell.js";
+import { getGroupShellMode, invalidateGroupModeCache } from "../../shell/shell.js";
 import {
   getBotSettings,
   resolveTrackIdFromGroupMode,
@@ -28,6 +28,7 @@ export async function handleMyChatMember(ctx: Context): Promise<void> {
 
   // Guruhdan chiqarilish yoki chiqib ketish holati
   if (newStatus === "left" || newStatus === "kicked") {
+    invalidateGroupModeCache(ctx.chat.id);
     trackGroupEvent(ctx.chat.id, {
       title: (ctx.chat as any).title,
       type: ctx.chat.type,
@@ -41,6 +42,7 @@ export async function handleMyChatMember(ctx: Context): Promise<void> {
   const isNewMemberOrAdmin = newStatus === "member" || newStatus === "administrator";
 
   if (isNewMemberOrAdmin) {
+    invalidateGroupModeCache(ctx.chat.id);
     trackGroupEvent(ctx.chat.id, {
       title: (ctx.chat as any).title,
       type: ctx.chat.type,

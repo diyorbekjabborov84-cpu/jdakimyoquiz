@@ -253,6 +253,12 @@ export default function KursTestlariPage() {
         setDarslar((prev) =>
           prev.map((item) => (item.quizId === lesson.quizId ? { ...item, ...data.lesson } : item))
         );
+        fetch("/api/kurs/tracks")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((td) => {
+            if (td?.ok && Array.isArray(td.tracks)) setTracks(td.tracks);
+          })
+          .catch(() => {});
         setSuccessMsg(
           `«${lesson.mavzu}» moduli ${nextFaol ? "🟢 faollashtirildi" : "⏸ vaqtincha yashirildi"}.`
         );

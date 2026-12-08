@@ -18,14 +18,30 @@ import { handleInlineQuery } from "./handlers/inlineQuery.js";
 import { handlePollAnswer } from "./handlers/pollAnswer.js";
 import { handleMyChatMember, handleNewChatMembers } from "./handlers/groupWelcome.js";
 import { trackGroupUpdate } from "../tracking/groupRegistry.js";
+import { invalidateParticipantCache } from "../shell/shell.js";
 
 export function createBot(token: string): Bot {
   const bot = new Bot(token);
   bot.use(trackGroupUpdate);
 
+  // Guruhga yangi a'zo qo'shilganda yoki chiqqanda shaxsiy chat ruxsat keshini darhol yangilash (10 daqiqa kutmaslik uchun)
+  bot.on("chat_member", async (ctx) => {
+    const uid = ctx.chatMember?.new_chat_member?.user?.id;
+    if (uid) invalidateParticipantCache(uid);
+  });
+  bot.on(":left_chat_member", async (ctx) => {
+    const uid = ctx.message?.left_chat_member?.id;
+    if (uid) invalidateParticipantCache(uid);
+  });
+
   // Bot guruhga qo'shilganda yo'riqnoma yuborish
   bot.on("my_chat_member", handleMyChatMember);
-  bot.on(":new_chat_members", handleNewChatMembers);
+  bot.on(":new_chat_members", async (ctx) => {
+    for (const u of ctx.message?.new_chat_members || []) {
+      if (u?.id) invalidateParticipantCache(u.id);
+    }
+    await handleNewChatMembers(ctx);
+  });
 
   const cleanGroupCommand = (handler: (ctx: Context) => Promise<void>) =>
     async (ctx: Context) => {

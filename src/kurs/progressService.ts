@@ -1390,26 +1390,54 @@ export async function getUserSolvedStatusMap(
       .collection(FIRESTORE_COLLECTIONS.KURS_PROGRESS)
       .doc(String(userId))
       .get();
-    if (!docSnap.exists) return map;
-    const data = docSnap.data() as KursProgressDocument | undefined;
-    if (!data?.items || typeof data.items !== "object") return map;
+    if (docSnap.exists) {
+      const data = docSnap.data() as KursProgressDocument | undefined;
+      if (data?.items && typeof data.items === "object") {
+        for (const item of Object.values(data.items)) {
+          if (!item?.quizId) continue;
+          const parsed = parseKursQuizId(item.quizId);
+          const key = parsed ? parsed.quizId : item.quizId;
+          const prev = map.get(key);
+          if (!prev) {
+            map.set(key, {
+              bestPercentage: item.bestPercentage ?? 0,
+              passed: Boolean(item.passed),
+              attempts: item.attemptsCount ?? 1,
+            });
+          } else {
+            map.set(key, {
+              bestPercentage: Math.max(prev.bestPercentage, item.bestPercentage ?? 0),
+              passed: Boolean(prev.passed || item.passed),
+              attempts: prev.attempts + (item.attemptsCount ?? 1),
+            });
+          }
+        }
+      }
+      return map;
+    }
 
-    for (const item of Object.values(data.items)) {
-      if (!item?.quizId) continue;
-      const parsed = parseKursQuizId(item.quizId);
-      const key = parsed ? parsed.quizId : item.quizId;
-      const prev = map.get(key);
+    // Zaxira: kurs_progress joriy etilishidan oldin quiz_results ga tushgan eski o'quvchi natijalarini tiklash
+    const legacySnap = await db
+      .collection(FIRESTORE_COLLECTIONS.RESULTS)
+      .where("userId", "==", userId)
+      .limit(200)
+      .get();
+    for (const doc of legacySnap.docs || []) {
+      const norm = normalizeStoredResultRow(doc.data() || {});
+      const parsed = parseKursQuizId(norm.quizId);
+      if (!parsed) continue;
+      const prev = map.get(parsed.quizId);
       if (!prev) {
-        map.set(key, {
-          bestPercentage: item.bestPercentage ?? 0,
-          passed: Boolean(item.passed),
-          attempts: item.attemptsCount ?? 1,
+        map.set(parsed.quizId, {
+          bestPercentage: norm.percentage,
+          passed: norm.passed,
+          attempts: 1,
         });
       } else {
-        map.set(key, {
-          bestPercentage: Math.max(prev.bestPercentage, item.bestPercentage ?? 0),
-          passed: Boolean(prev.passed || item.passed),
-          attempts: prev.attempts + (item.attemptsCount ?? 1),
+        map.set(parsed.quizId, {
+          bestPercentage: Math.max(prev.bestPercentage, norm.percentage),
+          passed: Boolean(prev.passed || norm.passed),
+          attempts: prev.attempts + 1,
         });
       }
     }
@@ -1424,7 +1452,8 @@ export async function getUserSolvedStatusMap(
  */
 export async function getGroupAggregateLeaderboard(
   chatId: number,
-  limit = 10
+  limit = 10,
+  trackId?: KursTrackId
 ): Promise<GroupAggregateLeaderboard> {
   const db = getFirestoreDb();
   if (!db || !Number.isInteger(chatId)) {
@@ -1463,6 +1492,7 @@ export async function getGroupAggregateLeaderboard(
     for (const d of docs) {
       const norm = normalizeStoredResultRow(d.data() || {});
       if (norm.chatId !== chatId || norm.userId <= 0) continue;
+      if (trackId && norm.trackId !== trackId) continue;
       if (norm.sessionId) sessionIds.add(norm.sessionId);
 
       const cur = byUser.get(norm.userId) || {
