@@ -94,6 +94,8 @@ export const GROUP_MODE_LABELS: Record<GroupShellMode, string> = {
 export const QUIZ_BOLIM_LABELS: Record<string, string> = {
   kolloid: "🧪 Kolloid kimyo",
   organik: "🧬 Organik kimyo",
+  kimyo_8: "📘 8-sinf kimyo",
+  kimyo_9: "📗 9-sinf kimyo",
   "8_sinf": "📘 8-sinf kimyo",
   "9_sinf": "📗 9-sinf kimyo",
   rus_tili: "🇷🇺 Rus tili",

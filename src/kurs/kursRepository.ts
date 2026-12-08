@@ -958,9 +958,22 @@ export async function updateKursLessonConfig(
       .set(firestorePatch, { merge: true });
   }
 
+  const trackMeta = getKursTrackMeta(existing.trackId);
+  const nextTitle = existing.tur === "dars" ? `${existing.dars}-dars bo‘yicha test` : nextMavzu;
+  const nextDescription =
+    existing.trackId === "k0_ch1" && existing.tur === "dars"
+      ? `📚 «Kimyo 0 dan» — ${existing.dars}-dars: ${nextMavzu}`
+      : existing.tur === "dars"
+      ? `📚 «${trackMeta.shortTitle}» — ${existing.dars}-dars: ${nextMavzu}`
+      : existing.tur === "masala"
+      ? `🧮 «${trackMeta.shortTitle}» — Masala to‘plami: ${nextMavzu}`
+      : `📝 «${trackMeta.shortTitle}» — Nazorat testi: ${nextMavzu}`;
+
   const updatedQuiz = existing.quiz
     ? {
         ...existing.quiz,
+        title: nextTitle,
+        description: nextDescription,
         passThresholdPercent: nextPass,
       }
     : null;

@@ -83,6 +83,7 @@ export async function uploadKursBankToFirestore(
           dars: dars.dars,
           mavzu: dars.mavzu,
           papka: dars.papka || null,
+          ...(typeof dars.faol === "boolean" ? { faol: dars.faol } : {}),
           ...(dars.otishChegarasiFoiz !== undefined
             ? { otishChegarasiFoiz: dars.otishChegarasiFoiz }
             : {}),

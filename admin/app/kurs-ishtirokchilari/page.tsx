@@ -874,7 +874,7 @@ export default function KursIshtirokchilariPage() {
                 </div>
               </div>
 
-              {courseGroups.length > 0 && (
+              {(courseGroups.length > 0 || Boolean(editCohortGroupId)) && (
                 <div>
                   <label className="form-label" htmlFor="editCohortSelect">
                     Oqim guruhiga bog&apos;lash (ochiq darslar cheklovi)
@@ -886,6 +886,12 @@ export default function KursIshtirokchilariPage() {
                     onChange={(e) => setEditCohortGroupId(e.target.value)}
                   >
                     <option value="">🔓 Cheklovsiz (barcha darslar ochiq)</option>
+                    {editCohortGroupId &&
+                      !courseGroups.some((g) => String(g.chatId) === editCohortGroupId) && (
+                        <option value={editCohortGroupId}>
+                          Biriktirilgan guruh ({editCohortGroupId})
+                        </option>
+                      )}
                     {courseGroups.map((g) => (
                       <option key={g.chatId} value={String(g.chatId)}>
                         {g.title} {g.cohortLabel ? `(${g.cohortLabel})` : ""}

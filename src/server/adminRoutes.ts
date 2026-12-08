@@ -41,7 +41,9 @@ import {
   addKursParticipant,
   updateKursParticipant,
   deleteKursParticipant,
+  TrackAccessRestrictions,
 } from "../shell/shell.js";
+import { applyRestrictionsToStudentReport } from "../bot/handlers/stats.js";
 import {
   getKursDarslarAdminMeta,
   getKursItemByQuizId,
@@ -1778,11 +1780,37 @@ export function createAdminRouter(
           : 50;
 
       try {
-        const report = await getStudentProgressReport(userId, {
+        const rawReport = await getStudentProgressReport(userId, {
           scope: scopeParsed.value,
           trackId: trackParsed.value,
           attemptsLimit,
         });
+        let restrictions: TrackAccessRestrictions | undefined;
+        const partList = await listKursParticipants({ search: String(userId), limit: 20 }).catch(
+          () => null
+        );
+        const partItem = partList?.items.find((p) => p.userId === userId);
+        if (partItem) {
+          if (Array.isArray(partItem.unlockedQuizIds)) {
+            const map: TrackAccessRestrictions = {};
+            for (const tr of partItem.tracks) {
+              const specific = partItem.unlockedQuizIds.filter(
+                (qid) => parseKursQuizId(qid)?.trackId === tr
+              );
+              if (specific.length > 0 || partItem.tracks.length === 1) {
+                map[tr] = specific;
+              }
+            }
+            if (Object.keys(map).length > 0) restrictions = map;
+          } else if (partItem.cohortGroupId) {
+            const grpCfg = await getGroupAccessConfig(partItem.cohortGroupId).catch(() => null);
+            const grpTrack = grpCfg ? resolveTrackIdFromGroupMode(grpCfg.mode) : null;
+            if (grpCfg && grpTrack && Array.isArray(grpCfg.unlockedQuizIds)) {
+              restrictions = { [grpTrack]: grpCfg.unlockedQuizIds };
+            }
+          }
+        }
+        const report = applyRestrictionsToStudentReport(rawReport, restrictions);
         return res.status(200).json({ ok: true, ...report });
       } catch (err: any) {
         return res.status(500).json({

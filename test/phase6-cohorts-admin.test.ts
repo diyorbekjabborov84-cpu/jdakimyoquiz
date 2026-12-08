@@ -50,6 +50,11 @@ import { GET as bffAnalitikaGet } from "../admin/app/api/kurs/analitika/route.js
 import { GET as bffPassivGet } from "../admin/app/api/kurs/passiv/route.js";
 import { GET as bffEksportGet } from "../admin/app/api/kurs/eksport/route.js";
 import { GET as bffOverviewGet } from "../admin/app/api/overview/route.js";
+import { GET as bffStudentNatijalarGet } from "../admin/app/api/kurs/ishtirokchilar/[userId]/natijalar/route.js";
+import { updateBotSettings } from "../src/settings/botSettings.js";
+import { getKursItemByQuizId } from "../src/kurs/kursRepository.js";
+import { resolveTrackShell } from "../src/shell/shell.js";
+import { getQuizBolimLabel } from "../admin/lib/kursMeta.js";
 
 function createInMemoryFirestore() {
   const collections = new Map<string, Map<string, any>>();
@@ -1010,6 +1015,117 @@ async function runPhase6Tests() {
     const csvText = await cohortCsvRes.text();
     assert.ok(csvText.includes("8101"));
     assert.ok(csvText.includes("8104"));
+
+    // 5.6. Audit regressiya tekshiruvlari:
+    // (a) kimyo_8 va kimyo_9 bo'lim nomlari to'g'ri formatlanishi
+    assert.equal(getQuizBolimLabel("kimyo_8"), "📘 8-sinf kimyo");
+    assert.equal(getQuizBolimLabel("kimyo_9"), "📗 9-sinf kimyo");
+
+    // (b) PATCH /api/kurs/darslar/:quizId mavzu o'zgarganda xotiradagi quiz.description ham darhol yangilanishi
+    const renameRes = await bffKursLessonDetailPatch(
+      makeBffReq(
+        "http://localhost:3000/api/kurs/darslar/KURS_D02",
+        "PATCH",
+        { mavzu: "Atom tuzilishi va izotoplar" },
+        token
+      ),
+      { params: Promise.resolve({ quizId: "KURS_D02" }) }
+    );
+    assert.equal(renameRes.status, 200);
+    assert.ok(
+      getKursItemByQuizId("KURS_D02")?.quiz?.description.includes("Atom tuzilishi va izotoplar")
+    );
+
+    // (c) Yashirin (faol: false) dars o'quvchi /natijalar maxrajini oshirmasligi
+    await bffKursLessonDetailPatch(
+      makeBffReq("http://localhost:3000/api/kurs/darslar/KURS_D03", "PATCH", { faol: false }, token),
+      { params: Promise.resolve({ quizId: "KURS_D03" }) }
+    );
+    const ctxStatsHidden = makeCtx({ chatId: 8103, chatType: "private", userId: 8103, api });
+    await handleMyStatsCommand(ctxStatsHidden);
+    // 5 ta moduldan KURS_D03 yashirildi -> jami faol modullar 4 ta (5 ta emas!)
+    assert.ok(ctxStatsHidden.replies[0]?.text.includes("/4"));
+    assert.ok(!ctxStatsHidden.replies[0]?.text.includes("/5"));
+    await bffKursLessonDetailPatch(
+      makeBffReq("http://localhost:3000/api/kurs/darslar/KURS_D03", "PATCH", { faol: true }, token),
+      { params: Promise.resolve({ quizId: "KURS_D03" }) }
+    );
+
+    // (d) Admin o'quvchi profilida (8104: cohortGroupId = -1009002) ochiq modullar soniga mos maxraj chiqishi
+    const prof8104Res = await bffStudentNatijalarGet(
+      makeBffReq(
+        "http://localhost:3000/api/kurs/ishtirokchilar/8104/natijalar",
+        "GET",
+        undefined,
+        token
+      ),
+      { params: Promise.resolve({ userId: "8104" }) }
+    );
+    assert.equal(prof8104Res.status, 200);
+    const prof8104Json = await prof8104Res.json();
+    const k0Summary = prof8104Json.trackSummaries.find((t: any) => t.trackId === "k0_ch1");
+    // -1009002 guruhda D01, D02, D03 va autoUnlock orqali D04 ochilgan (4 ta, N01 yopiq!)
+    assert.equal(k0Summary?.totalActiveModules, 4);
+
+    // (e) Ko'p trackli qo'lda qo'shilgan ishtirokchida k0_ch1 uchun unlockedQuizIds berilsa, org_0 bexosdan [] ga qulflanib qolmasligi
+    await uploadKursBankToFirestore({
+      trackId: "org_0",
+      tur: "dars",
+      darslar: [
+        {
+          dars: 1,
+          mavzu: "Organik kimyoga kirish",
+          testlar: makeQuestions("org1", 4),
+          mashqlar: Array.from({ length: 10 }, (_, idx) => ({
+            id: `om_${idx + 1}`,
+            savol: `Organik mashq #${idx + 1}: <b>uglevodorod</b> & "izomer" yozing?`,
+          })),
+        },
+      ],
+    });
+    await loadKursDarslarFromFirestore();
+    await addKursParticipant({
+      userId: 8109,
+      ism: "Ikki kursli talaba",
+      tracks: ["k0_ch1", "org_0"],
+      unlockedQuizIds: ["KURS_D01"],
+    });
+    const shell8109 = await resolveTrackShell(
+      makeCtx({ chatId: 8109, chatType: "private", userId: 8109, api })
+    );
+    assert.equal(shell8109.shell, "kurs");
+    if (shell8109.shell === "kurs") {
+      assert.deepEqual(shell8109.allowedQuizIdsByTrack?.k0_ch1, ["KURS_D01"]);
+      assert.equal(shell8109.allowedQuizIdsByTrack?.org_0, null);
+    }
+
+    // (f) 10 ta mashqli ORG0_D01 sahifalanishi (8 + 2) va bo'lim o'chirilganda m:k:msh: bloklanishi
+    const ctxOrgMsh1 = makeCtx({
+      chatId: 8109,
+      chatType: "private",
+      userId: 8109,
+      callbackData: "m:k:msh:ORG0_D01:0:0",
+      api,
+    });
+    await handleMenuCallback(ctxOrgMsh1);
+    assert.ok(ctxOrgMsh1.edits[0]?.text.includes("(1/2)"));
+    const mshNextBtn = extractInlineButtons(ctxOrgMsh1.edits[0]?.other?.reply_markup).find((b) =>
+      String(b.callback_data).startsWith("m:k:msh:ORG0_D01:0:1")
+    );
+    assert.ok(mshNextBtn);
+    assert.ok(Buffer.byteLength(mshNextBtn!.callback_data!, "utf8") <= 64);
+
+    await updateBotSettings({ tracks: { org_0: { enabled: false } } });
+    const ctxOrgMshDisabled = makeCtx({
+      chatId: 8109,
+      chatType: "private",
+      userId: 8109,
+      callbackData: "m:k:msh:ORG0_D01:0:1",
+      api,
+    });
+    await handleMenuCallback(ctxOrgMshDisabled);
+    assert.ok(ctxOrgMshDisabled.alerts.some((a: any) => String(a.text).includes("⏸")));
+    await updateBotSettings({ tracks: { org_0: { enabled: true } } });
   } finally {
     if (prevRenderUrl === undefined) {
       delete process.env.RENDER_API_URL;

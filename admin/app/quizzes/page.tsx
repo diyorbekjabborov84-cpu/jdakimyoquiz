@@ -78,6 +78,18 @@ export default function QuizzesPage() {
   const [launchError, setLaunchError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!previewQuizId && !launchQuiz) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (previewQuizId) setPreviewQuizId(null);
+        else if (launchQuiz && !launching) setLaunchQuiz(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewQuizId, launchQuiz, launching]);
+
+  useEffect(() => {
     if (!isReady) return;
     let cancelled = false;
 

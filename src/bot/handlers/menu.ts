@@ -397,40 +397,82 @@ export function buildKursItemConfirmPayload(
   };
 }
 
+const MASHQ_PAGE_SIZE = 8;
+
 export function buildKursMashqlarPayload(
   lesson: LoadedKursLesson,
-  fromPage = 0
+  fromPage = 0,
+  mashqPage = 0
 ): MenuMessagePayload | null {
   if (!lesson.mashqlar || lesson.mashqlar.length === 0 || lesson.faol === false) {
     return null;
   }
 
-  const lines: string[] = [];
-  lines.push(`📝 <b>${lesson.dars}-dars: ${escapeHtml(lesson.mavzu)} — Mustaqil mashqlar</b>`);
-  lines.push("<i>(Ochiq savollar — daftaringizda mustaqil ishlab ko‘ring)</i>");
-  lines.push("");
+  const totalItems = lesson.mashqlar.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / MASHQ_PAGE_SIZE));
+  const safeMashqPage = Math.min(Math.max(0, mashqPage), totalPages - 1);
+  const startIdx = safeMashqPage * MASHQ_PAGE_SIZE;
+  const pageItems = lesson.mashqlar.slice(startIdx, startIdx + MASHQ_PAGE_SIZE);
 
-  for (let i = 0; i < lesson.mashqlar.length; i++) {
-    const m = lesson.mashqlar[i];
-    lines.push(`<b>${i + 1}.</b> ${escapeHtml(m.savol)}`);
+  const headerPrefix =
+    lesson.tur === "dars"
+      ? `${lesson.dars}-dars: ${escapeHtml(lesson.mavzu)}`
+      : escapeHtml(lesson.mavzu);
+  const pageIndicator = totalPages > 1 ? ` (${safeMashqPage + 1}/${totalPages})` : "";
+
+  const lines: string[] = [
+    `📝 <b>${headerPrefix} — Mustaqil mashqlar${pageIndicator}</b>`,
+    "<i>(Ochiq savollar — daftaringizda mustaqil ishlab ko‘ring)</i>",
+    "",
+  ];
+
+  let currentLen = lines.join("\n").length;
+  for (let i = 0; i < pageItems.length; i++) {
+    const m = pageItems[i];
+    const cleanSavol = m.savol.length > 420 ? `${m.savol.slice(0, 417).trimEnd()}...` : m.savol;
+    const itemLine = `<b>${startIdx + i + 1}.</b> ${escapeHtml(cleanSavol)}`;
+    if (currentLen + 1 + itemLine.length > 3750) {
+      lines.push("<i>…(davomi keyingi sahifada)</i>");
+      break;
+    }
+    lines.push(itemLine);
+    currentLen += 1 + itemLine.length;
   }
 
-  // Telegram 4096 belgilik xabar chegarasidan himoya
-  let text = lines.join("\n");
-  if (text.length > 3900) {
-    text = `${text.slice(0, 3880).trimEnd()}\n…`;
+  const safeFromPage = Math.max(0, fromPage);
+  const backToItemCb = `m:k:itm:${lesson.quizId}:${safeFromPage}`;
+  const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
+
+  if (totalPages > 1) {
+    const navRow: Array<{ text: string; callback_data: string }> = [];
+    if (safeMashqPage > 0) {
+      navRow.push({
+        text: "⬅️ Oldingi",
+        callback_data: `m:k:msh:${lesson.quizId}:${safeFromPage}:${safeMashqPage - 1}`,
+      });
+    }
+    if (safeMashqPage < totalPages - 1) {
+      navRow.push({
+        text: "Keyingi ➡️",
+        callback_data: `m:k:msh:${lesson.quizId}:${safeFromPage}:${safeMashqPage + 1}`,
+      });
+    }
+    if (navRow.length > 0) {
+      keyboard.push(navRow);
+    }
   }
 
-  const backToItemCb = `m:k:itm:${lesson.quizId}:${Math.max(0, fromPage)}`;
+  const actionRow: Array<{ text: string; callback_data: string }> = [];
+  if (lesson.quiz && lesson.testlarSoni > 0) {
+    actionRow.push({ text: "▶️ Testni boshlash", callback_data: `m:k:run:${lesson.quizId}` });
+  }
+  actionRow.push({ text: "⬅️ Orqaga", callback_data: backToItemCb });
+  keyboard.push(actionRow);
+
   return {
-    text,
+    text: lines.join("\n"),
     reply_markup: {
-      inline_keyboard: [
-        [
-          { text: "▶️ Testni boshlash", callback_data: `m:k:run:${lesson.quizId}` },
-          { text: "⬅️ Orqaga", callback_data: backToItemCb },
-        ],
-      ],
+      inline_keyboard: keyboard,
     },
   };
 }
@@ -724,6 +766,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
       const mshParts = data.slice("m:k:msh:".length).split(":");
       const rawQuizId = mshParts[0];
       const fromPage = Math.max(0, Number(mshParts[1] ?? 0) || 0);
+      const mashqPage = Math.max(0, Number(mshParts[2] ?? 0) || 0);
       const parsed = parseKursQuizId(rawQuizId);
       const lesson = parsed ? getKursItemByQuizId(parsed.quizId) : undefined;
       if (!parsed || !lesson || lesson.faol === false) {
@@ -743,7 +786,15 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         });
         return;
       }
-      const payload = buildKursMashqlarPayload(lesson, fromPage);
+      const settings = await getBotSettings();
+      if (!getTrackEffectiveSettings(settings, parsed.trackId).enabled) {
+        await ctx.answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(parsed.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        });
+        return;
+      }
+      const payload = buildKursMashqlarPayload(lesson, fromPage, mashqPage);
       if (!payload) {
         await ctx.answerCallbackQuery({
           text: "ℹ️ Ushbu darsda ochiq mashqlar yo‘q.",
@@ -828,6 +879,12 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
         });
         return;
       }
+      const unlockedDarsList = getUnlockedActiveKursLessons(
+        { trackId: shell.trackId, tur: "dars" },
+        shell.allowedQuizIdsByTrack
+      );
+      const idxInUnlocked = unlockedDarsList.findIndex((item) => item.dars === darsNum);
+      const resolvedFromPage = idxInUnlocked >= 0 ? Math.floor(idxInUnlocked / PAGE_SIZE) : 0;
       const l = getKursLessonByNumber(darsNum, shell.trackId, "dars");
       const payload = l
         ? buildKursItemConfirmPayload(
@@ -836,7 +893,7 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
             shell.trackId === "k0_ch1" ? undefined : `m:k:lst:${shell.trackId}:dars:0`,
             {
               solvedBadge: solvedMap?.get(l.quizId),
-              fromPage: Math.floor(Math.max(0, darsNum - 1) / PAGE_SIZE),
+              fromPage: resolvedFromPage,
             }
           )
         : null;

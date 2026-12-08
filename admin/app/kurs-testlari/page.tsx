@@ -184,6 +184,19 @@ export default function KursTestlariPage() {
   };
 
   useEffect(() => {
+    if (!showUploadModal && !previewLessonId && !launchLesson) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (previewLessonId) setPreviewLessonId(null);
+        else if (launchLesson && !launching) setLaunchLesson(null);
+        else if (showUploadModal && !uploading) setShowUploadModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showUploadModal, uploading, previewLessonId, launchLesson, launching]);
+
+  useEffect(() => {
     if (!isReady) return;
     void fetchAll(trackFilter, turFilter);
     return () => {

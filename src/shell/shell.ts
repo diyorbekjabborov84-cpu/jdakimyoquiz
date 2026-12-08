@@ -292,19 +292,25 @@ export async function setGroupAccessConfig(
   const updatedAt = new Date().toISOString();
   const db = getFirestoreDb();
   if (db) {
-    await db
-      .collection(FIRESTORE_COLLECTIONS.GROUPS)
-      .doc(String(chatId))
-      .set(
-        {
-          chatId,
-          mode: nextMode,
-          cohortLabel: nextCohortLabel,
-          unlockedQuizIds: nextUnlockedQuizIds,
-          updatedAt,
-        },
-        { merge: true }
-      );
+    const docRef = db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc(String(chatId));
+    const snap = await docRef.get().catch(() => null);
+    const prevData = snap && snap.exists ? snap.data() || {} : null;
+    await docRef.set(
+      {
+        chatId,
+        ...(!prevData?.title
+          ? { title: `Guruh ${chatId}`, titleLower: `guruh ${chatId}` }
+          : {}),
+        ...(!prevData?.type ? { type: "supergroup" } : {}),
+        ...(!prevData?.status ? { status: "active" } : {}),
+        ...(!prevData?.lastActivity ? { lastActivity: updatedAt } : {}),
+        mode: nextMode,
+        cohortLabel: nextCohortLabel,
+        unlockedQuizIds: nextUnlockedQuizIds,
+        updatedAt,
+      },
+      { merge: true }
+    );
   } else {
     memoryGroupConfigs.set(chatId, {
       mode: nextMode,
@@ -569,7 +575,16 @@ export async function resolvePrivateTrackAccess(
       for (const tr of record.tracks) {
         grantedTracks.add(tr);
         if (Array.isArray(record.unlockedQuizIds)) {
-          mergeTrackRestriction(allowedQuizIdsByTrack, tr, record.unlockedQuizIds);
+          const trackSpecific = record.unlockedQuizIds.filter(
+            (qid) => parseKursQuizId(qid)?.trackId === tr
+          );
+          if (trackSpecific.length > 0 || record.tracks.length === 1) {
+            mergeTrackRestriction(allowedQuizIdsByTrack, tr, trackSpecific);
+          } else if (cohortRestrictionByTrack && tr in cohortRestrictionByTrack) {
+            mergeTrackRestriction(allowedQuizIdsByTrack, tr, cohortRestrictionByTrack[tr] ?? null);
+          } else {
+            mergeTrackRestriction(allowedQuizIdsByTrack, tr, null);
+          }
         } else if (cohortRestrictionByTrack && tr in cohortRestrictionByTrack) {
           mergeTrackRestriction(allowedQuizIdsByTrack, tr, cohortRestrictionByTrack[tr] ?? null);
         } else {

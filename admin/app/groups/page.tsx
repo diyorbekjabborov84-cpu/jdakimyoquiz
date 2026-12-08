@@ -229,6 +229,18 @@ export default function GroupsPage() {
   }, []);
 
   useEffect(() => {
+    if (!accessGroup && !launchGroup) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (accessGroup && !accessSaving) setAccessGroup(null);
+        if (launchGroup && !launching) setLaunchGroup(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [accessGroup, accessSaving, launchGroup, launching]);
+
+  useEffect(() => {
     if (!isReady) return;
 
     if (isInitialMount.current) {
@@ -413,7 +425,12 @@ export default function GroupsPage() {
       }
       return;
     }
-    setAccessSelectedIds(darsItems.slice(0, maxCount).map((l) => l.quizId));
+    const nonDarsSelected = accessSelectedIds.filter((id) => {
+      const found = available.find((l) => l.quizId === id);
+      return found && found.tur !== "dars";
+    });
+    const nextDarsIds = darsItems.slice(0, maxCount).map((l) => l.quizId);
+    setAccessSelectedIds(Array.from(new Set([...nextDarsIds, ...nonDarsSelected])));
   };
 
   const handleSaveAccessConfig = async (e: React.FormEvent) => {
@@ -972,7 +989,7 @@ export default function GroupsPage() {
                         className="btn btn-outline"
                         style={{ fontSize: "0.75rem", padding: "0.28rem 0.55rem" }}
                       >
-                        1–{n} dars
+                        Dastlabki {n} ta dars
                       </button>
                     ))}
                     <button

@@ -751,6 +751,11 @@ export async function getStudentProgressReport(
   const privateAttempts = trackFilteredAttempts.filter((a) => a.scope === "private");
   const groupAttempts = trackFilteredAttempts.filter((a) => a.scope === "group");
 
+  const isVisibleForReport = (quizId: string, faol?: boolean): boolean =>
+    faol !== false ||
+    itemSnapshotMap.has(`private:${quizId}`) ||
+    itemSnapshotMap.has(`group:${quizId}`);
+
   const loadedModules =
     trackFilter === "asosiy"
       ? []
@@ -758,7 +763,7 @@ export async function getStudentProgressReport(
           trackFilter !== "all" && isValidKursTrackId(trackFilter)
             ? { trackId: trackFilter }
             : undefined
-        ).filter((m) => m.testlarSoni > 0);
+        ).filter((m) => m.testlarSoni > 0 && isVisibleForReport(m.quizId, m.faol));
 
   const moduleMatrix: StudentModuleMatrixRow[] = loadedModules.map((m) => ({
     quizId: m.quizId,
@@ -771,9 +776,11 @@ export async function getStudentProgressReport(
     group: itemSnapshotMap.get(`group:${m.quizId}`) || null,
   }));
 
-  // Har bir track bo'yicha yig'ma statistika
+  // Har bir track bo'yicha yig'ma statistika (yashirin va yechilmagan modullar maxrajni oshirmaydi)
   const trackSummaries: TrackProgressSummary[] = getAllKursTracksMeta().map((meta) => {
-    const trackModules = getKursLessons({ trackId: meta.id }).filter((m) => m.testlarSoni > 0);
+    const trackModules = getKursLessons({ trackId: meta.id }).filter(
+      (m) => m.testlarSoni > 0 && isVisibleForReport(m.quizId, m.faol)
+    );
     let solvedPriv = 0;
     let solvedGrp = 0;
     let solvedAny = 0;
@@ -1123,10 +1130,13 @@ export async function getCourseAnalyticsSummary(options?: {
     const passedSet = new Set<string>(rawUa?.passedSet || []);
     let latestIso = rawUa?.lastAt || null;
 
-    if (prog?.items && chatIdFilter === null) {
+    if (prog?.items) {
       for (const item of Object.values(prog.items)) {
         if (trackFilter !== "all" && item.trackId !== trackFilter) continue;
         if (scopeFilter !== "all" && item.scope !== scopeFilter) continue;
+        // Guruh (oqim) filtri yoqilganda guruh urinishlarini faqat shu chatId dagi rawUa dan olamiz,
+        // ammo shu oqim o'quvchisining shaxsiy (private) progressini yo'qotmaymiz
+        if (chatIdFilter !== null && item.scope === "group") continue;
         if (item.scope === "private") privAtt += item.attemptsCount || 0;
         else grpAtt += item.attemptsCount || 0;
         pctSum += item.bestPercentage || 0;
