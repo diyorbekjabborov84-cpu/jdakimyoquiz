@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -55,11 +56,28 @@ const navSections = [
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const [localOpen, setLocalOpen] = useState(false);
+
+  useEffect(() => {
+    const onToggle = () => setLocalOpen((prev) => !prev);
+    window.addEventListener("toggle-mobile-sidebar", onToggle);
+    return () => window.removeEventListener("toggle-mobile-sidebar", onToggle);
+  }, []);
+
+  useEffect(() => {
+    setLocalOpen(false);
+  }, [pathname]);
+
+  const effectiveOpen = isOpen || localOpen;
+  const handleClose = () => {
+    setLocalOpen(false);
+    onClose();
+  };
 
   return (
     <>
-      {isOpen && <div className="sidebar-backdrop" onClick={onClose} />}
-      <aside className={`sidebar ${isOpen ? "open" : ""}`}>
+      {effectiveOpen && <div className="sidebar-backdrop" onClick={handleClose} />}
+      <aside className={`sidebar ${effectiveOpen ? "open" : ""}`}>
         <div className="sidebar-header">
           <div className="logo-badge">
             <IconFlask size={20} />
@@ -83,7 +101,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                     key={href}
                     href={href}
                     className={`nav-link ${isActive ? "active" : ""}`}
-                    onClick={onClose}
+                    onClick={handleClose}
                   >
                     <div className="nav-item-left">
                       <Icon size={17} />

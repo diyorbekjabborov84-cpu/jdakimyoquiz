@@ -1082,6 +1082,44 @@ textarea {
   border-top: 1px dashed var(--border-color);
 }
 
+/* Mobile Bottom Navigation Bar (hidden on desktop) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* PWA Install Banner */
+.pwa-install-banner {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 2rem);
+  max-width: 440px;
+  z-index: 85;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  box-shadow: var(--shadow-lg);
+}
+
+.pwa-banner-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .charts-grid {
@@ -1090,12 +1128,32 @@ textarea {
 }
 
 @media (max-width: 768px) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* iOS Safari input bosilganda ekran avtomatik kattalashmasligi uchun 16px */
+  input[type="text"],
+  input[type="number"],
+  input[type="url"],
+  input[type="search"],
+  select,
+  textarea,
+  .form-input,
+  .search-input {
+    font-size: 16px !important;
+  }
+
   .sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
-    z-index: 60;
+    z-index: 95;
+    width: min(84vw, 300px);
+    padding-bottom: env(safe-area-inset-bottom);
     transform: translateX(-100%);
   }
 
@@ -1106,36 +1164,79 @@ textarea {
 
   .menu-toggle {
     display: inline-flex;
+    min-width: 38px;
+    min-height: 38px;
   }
 
   .sidebar-backdrop {
     position: fixed;
     inset: 0;
-    background-color: rgba(15, 23, 42, 0.42);
-    backdrop-filter: blur(2px);
-    z-index: 50;
+    background-color: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    z-index: 90;
   }
 
+  /* Telefonda 4 ta KPI kartochka chiroyli 2x2 panjarada ko'rinadi */
   .grid-cards {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .stat-card {
+    padding: 0.95rem 1rem;
+  }
+
+  .stat-value {
+    font-size: 1.45rem;
+  }
+
+  .stat-icon {
+    width: 30px;
+    height: 30px;
   }
 
   .page-container {
-    padding: 1.1rem;
+    padding: 1rem 0.9rem calc(5.4rem + env(safe-area-inset-bottom));
   }
 
   .top-header {
-    padding: 0 1rem;
+    height: 56px;
+    padding: 0 0.85rem;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .admin-badge {
+    display: none;
   }
 
   .header-search-trigger {
-    min-width: auto;
-    padding: 0.42rem 0.6rem;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0.42rem 0.58rem;
   }
 
   .header-search-text,
   .kbd-hint {
     display: none;
+  }
+
+  .card-header {
+    padding: 0.85rem 1rem;
+  }
+
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 0.72rem 0.8rem;
+    font-size: 0.82rem;
+  }
+
+  .btn {
+    min-height: 38px;
   }
 
   .search-box {
@@ -1145,5 +1246,93 @@ textarea {
   .search-input {
     min-width: 0 !important;
     width: 100%;
+  }
+
+  /* Slide-over drawer telefonda pastdan silliq bottom-sheet bo'lib chiqadi */
+  .drawer-backdrop {
+    align-items: flex-end;
+  }
+
+  .drawer-panel {
+    max-width: 100%;
+    height: 88vh;
+    border-left: none;
+    border-top: 1px solid var(--border-color);
+    border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Mobil pastki Tab Bar */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 80;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid var(--border-color);
+    padding: 0.35rem 0.35rem calc(0.45rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+  }
+
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.18rem;
+    padding: 0.32rem 0.2rem;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.67rem;
+    font-weight: 600;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+    text-decoration: none;
+  }
+
+  .mobile-tab.active {
+    color: var(--primary);
+    background: var(--primary-soft);
+  }
+
+  .mobile-tab:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-tab-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-tab-label {
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  /* Mobil ekranda install banner va toastlar pastki tab bar ustida chiqadi */
+  .pwa-install-banner {
+    bottom: calc(4.65rem + env(safe-area-inset-bottom));
+    width: calc(100% - 1.5rem);
+  }
+
+  .toast-stack {
+    bottom: calc(4.8rem + env(safe-area-inset-bottom));
+    right: 0.75rem;
+    left: 0.75rem;
+    max-width: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .grid-cards {
+    grid-template-columns: 1fr;
   }
 }

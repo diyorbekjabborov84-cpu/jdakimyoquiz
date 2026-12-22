@@ -4,11 +4,14 @@ import { ADMIN_SESSION_COOKIE } from "./lib/auth";
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Statik fayllar, Next.js ichki yo'llari, API va /login sahifasini o'tkazib yuborish
+  // Statik fayllar, PWA manifest/ikonkalar, Next.js ichki yo'llari, API va /login sahifasini o'tkazib yuborish
   if (
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/login") ||
+    pathname.startsWith("/icons/") ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
     pathname === "/favicon.ico"
   ) {
     return NextResponse.next();
@@ -24,5 +27,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|icons/|manifest\\.webmanifest|sw\\.js|favicon\\.ico).*)"],
 };
