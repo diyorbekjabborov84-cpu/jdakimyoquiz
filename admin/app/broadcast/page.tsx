@@ -364,7 +364,7 @@ export default function BroadcastPage() {
             </div>
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.5rem", marginBottom: "2rem" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "1.5rem", marginBottom: "2rem" }}>
             {/* 1. Xabar tuzish formasi */}
             <div className="content-card" style={{ marginBottom: 0 }}>
               <div className="card-header">
@@ -492,38 +492,24 @@ export default function BroadcastPage() {
                   <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.4rem", color: "var(--text-secondary)" }}>
                     Inline Tugmalar (ixtiyoriy havolalar):
                   </label>
-                  <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" }}>
                     <input
                       type="text"
                       placeholder="Tugma matni (masalan: 🧪 Testni boshlash)"
                       value={newBtnText}
                       onChange={(e) => setNewBtnText(e.target.value)}
-                      style={{
-                        flex: 1,
-                        padding: "0.45rem 0.65rem",
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--border-color)",
-                        color: "var(--text-primary)",
-                        borderRadius: "var(--radius-sm)",
-                        fontSize: "0.8rem",
-                      }}
+                      className="form-input"
+                      style={{ flex: "1 1 150px", minWidth: 0 }}
                     />
                     <input
                       type="url"
                       placeholder="https://t.me/..."
                       value={newBtnUrl}
                       onChange={(e) => setNewBtnUrl(e.target.value)}
-                      style={{
-                        flex: 1,
-                        padding: "0.45rem 0.65rem",
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--border-color)",
-                        color: "var(--text-primary)",
-                        borderRadius: "var(--radius-sm)",
-                        fontSize: "0.8rem",
-                      }}
+                      className="form-input"
+                      style={{ flex: "1 1 150px", minWidth: 0 }}
                     />
-                    <button type="button" onClick={handleAddButton} className="btn btn-outline" style={{ padding: "0.45rem 0.8rem", fontSize: "0.8rem" }}>
+                    <button type="button" onClick={handleAddButton} className="btn btn-outline" style={{ padding: "0.45rem 0.85rem", fontSize: "0.8rem" }}>
                       ➕ Qo&apos;shish
                     </button>
                   </div>
@@ -682,8 +668,8 @@ export default function BroadcastPage() {
 
       {/* Tasdiqlash modali */}
       {showConfirmModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "1rem" }}>
-          <div style={{ background: "var(--bg-secondary)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", maxWidth: "440px", width: "100%", padding: "1.5rem", boxShadow: "0 10px 25px rgba(0,0,0,0.5)" }}>
+        <div style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.45)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "1rem" }}>
+          <div style={{ background: "#ffffff", border: "1px solid var(--border-color)", borderRadius: "var(--radius-lg)", maxWidth: "440px", width: "100%", padding: "1.5rem", boxShadow: "var(--shadow-lg)" }}>
             <h3 style={{ fontSize: "1.2rem", fontWeight: 700, marginBottom: "0.75rem" }}>⚠️ Xabarni yuborishni tasdiqlaysizmi?</h3>
             <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem", lineHeight: 1.5, marginBottom: "1.25rem" }}>
               Ushbu xabar <b>{target === "all_groups" ? "barcha faol guruhlar" : target === "private_users" ? "barcha shaxsiy foydalanuvchilar" : "tanlangan guruhlar"}</b>ga navbatma-navbat yuboriladi. Tasdiqlangach, jarayonni to&apos;xtatib bo&apos;lmaydi.

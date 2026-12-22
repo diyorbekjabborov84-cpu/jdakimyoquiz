@@ -295,7 +295,7 @@ export default function SettingsPage() {
           {successMsg && <div className="alert alert-success" style={{ marginBottom: "1.5rem" }}>{successMsg}</div>}
 
           <form onSubmit={handleSaveSettings}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.5rem", marginBottom: "1.5rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: "1.5rem", marginBottom: "1.5rem" }}>
               <div className="content-card" style={{ marginBottom: 0 }}>
                 <div className="card-header">
                   <h3 className="card-title">🛡️ Qobiq va Shaxsiy Chat Sozlamalari</h3>
@@ -398,7 +398,7 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              <div style={{ padding: "1.25rem", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: "1rem" }}>
+              <div style={{ padding: "1.25rem", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 270px), 1fr))", gap: "1rem" }}>
                 {KURS_TRACKS_UI.map((meta) => {
                   const t = tracksInput[meta.id];
                   return (

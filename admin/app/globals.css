@@ -62,6 +62,7 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.5;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -115,6 +116,7 @@ textarea {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-x: clip;
   background-color: var(--bg-primary);
 }
 
@@ -1087,6 +1089,37 @@ textarea {
   display: none;
 }
 
+.mobile-cards-only {
+  display: none;
+}
+
+.desktop-table-only {
+  display: block;
+}
+
+.mobile-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+}
+
+.mobile-entity-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.mobile-entity-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0.45rem;
+}
+
 /* PWA Install Banner */
 .pwa-install-banner {
   position: fixed;
@@ -1229,10 +1262,18 @@ textarea {
     -webkit-overflow-scrolling: touch;
   }
 
+  .desktop-table-only {
+    display: none;
+  }
+
+  .mobile-cards-only {
+    display: block;
+  }
+
   .data-table th,
   .data-table td {
-    padding: 0.72rem 0.8rem;
-    font-size: 0.82rem;
+    padding: 0.68rem 0.72rem;
+    font-size: 0.81rem;
   }
 
   .btn {

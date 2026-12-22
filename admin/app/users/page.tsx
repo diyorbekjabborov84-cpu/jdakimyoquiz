@@ -400,8 +400,8 @@ export default function UsersPage() {
                 placeholder="Telegram User ID (masalan: 123456789)"
                 value={quickUserId}
                 onChange={(e) => setQuickUserId(e.target.value)}
-                className="search-input"
-                style={{ minWidth: "240px", paddingLeft: "0.75rem" }}
+                className="form-input"
+                style={{ flex: "1 1 200px", minWidth: 0 }}
                 disabled={quickSubmitting}
               />
               <input
@@ -409,15 +409,15 @@ export default function UsersPage() {
                 placeholder="Ism (ixtiyoriy)"
                 value={quickFirstName}
                 onChange={(e) => setQuickFirstName(e.target.value)}
-                className="search-input"
-                style={{ minWidth: "170px", paddingLeft: "0.75rem" }}
+                className="form-input"
+                style={{ flex: "1 1 150px", minWidth: 0 }}
                 disabled={quickSubmitting}
               />
               <select
                 value={quickDuration}
                 onChange={(e) => setQuickDuration(e.target.value as DurationChoice)}
-                className="search-input"
-                style={{ minWidth: "160px", paddingLeft: "0.75rem" }}
+                className="form-input"
+                style={{ flex: "1 1 150px", minWidth: 0 }}
                 disabled={quickSubmitting}
               >
                 <option value="forever">♾ Cheksiz (doimiy)</option>

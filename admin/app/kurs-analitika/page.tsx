@@ -431,7 +431,7 @@ export default function KursAnalitikaPage() {
                   className="form-input"
                   value={selectedChatId}
                   onChange={(e) => setSelectedChatId(e.target.value)}
-                  style={{ minWidth: "250px", padding: "0.35rem 0.65rem", fontSize: "0.82rem" }}
+                  style={{ minWidth: 0, width: "100%", maxWidth: "320px", padding: "0.42rem 0.65rem", fontSize: "0.84rem" }}
                 >
                   <option value="all">🌐 Barcha kurs guruhlari va oqimlar</option>
                   {(data?.courseGroups || [])
@@ -550,7 +550,7 @@ export default function KursAnalitikaPage() {
               <div className="content-card">
                 <div className="card-header">
                   <h3 className="card-title">📅 Kunlik faollik grafigi (oxirgi {data.days} kun)</h3>
-                  <div style={{ display: "flex", gap: "1rem", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                  <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
                       <span
                         style={{

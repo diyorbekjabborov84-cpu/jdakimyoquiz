@@ -363,7 +363,8 @@ export default function DashboardPage() {
                     Hozirgi soniyada faol viktorina sessiyalari yo‘q.
                   </div>
                 ) : (
-                  <div className="table-responsive">
+                  <>
+                  <div className="table-responsive desktop-table-only">
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -434,6 +435,38 @@ export default function DashboardPage() {
                       </tbody>
                     </table>
                   </div>
+                  <div className="mobile-cards-only mobile-entity-list">
+                    {liveSessions.map((s) => (
+                      <div key={s.sessionId} className="mobile-entity-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{s.quizTitle}</div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                              {s.chatTitle || s.chatId} · <code>{s.quizId}</code>
+                            </div>
+                          </div>
+                          <span className={s.status === "running" ? "badge badge-success" : "badge badge-warning"}>
+                            {s.status === "running" ? "Jonli" : "Pauza"}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                          <span>Savol: <b>{s.currentQuestion}/{s.totalQuestions}</b></span>
+                          <span>Qatnashchi: <b>{s.participantsCount}</b></span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={stoppingChatId === s.chatId || s.status === "finishing"}
+                          onClick={() => setStopTarget(s)}
+                          className="btn btn-danger-outline"
+                          style={{ width: "100%", fontSize: "0.82rem" }}
+                        >
+                          <IconStop size={14} />
+                          {stoppingChatId === s.chatId ? "To‘xtatilmoqda..." : "Testni to‘xtatish"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  </>
                 )}
               </div>
 
@@ -459,7 +492,8 @@ export default function DashboardPage() {
                     Hozircha kurs rejimiga biriktirilgan faol guruhlar yo‘q.
                   </div>
                 ) : (
-                  <div className="table-responsive">
+                  <>
+                  <div className="table-responsive desktop-table-only">
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -550,6 +584,75 @@ export default function DashboardPage() {
                       </tbody>
                     </table>
                   </div>
+                  <div className="mobile-cards-only mobile-entity-list">
+                    {courseCohorts.map((c) => {
+                      const meta = getTrackUiMeta(c.trackId);
+                      const canUnlockMore =
+                        c.unlockedCount !== null && c.unlockedCount < c.totalTrackLessons;
+                      const pct =
+                        c.unlockedCount === null
+                          ? 100
+                          : c.totalTrackLessons > 0
+                          ? Math.round((c.unlockedCount / c.totalTrackLessons) * 100)
+                          : 0;
+                      return (
+                        <div key={c.chatId} className="mobile-entity-card">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>{c.title}</div>
+                              <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                                {c.cohortLabel ? `${c.cohortLabel} · ` : ""}
+                                {c.memberCount ? `${c.memberCount} a’zo` : ""}
+                              </div>
+                            </div>
+                            <span className="badge badge-next">{meta.shortTitle}</span>
+                          </div>
+                          <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.77rem", marginBottom: "4px" }}>
+                              <span style={{ color: "var(--text-secondary)" }}>Ochiq darslar</span>
+                              <b>
+                                {c.unlockedCount === null
+                                  ? `Barchasi (${c.totalTrackLessons} ta)`
+                                  : `${c.unlockedCount} / ${c.totalTrackLessons} ta`}
+                              </b>
+                            </div>
+                            <div className="progress-track" style={{ height: "6px" }}>
+                              <div className="progress-fill" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                          <div className="mobile-entity-actions">
+                            {canUnlockMore && (
+                              <button
+                                type="button"
+                                disabled={unlockingChatId === c.chatId}
+                                onClick={() => void handleUnlockNextLesson(c)}
+                                className="btn btn-emerald"
+                                style={{ fontSize: "0.78rem" }}
+                              >
+                                <IconUnlock size={14} />
+                                {unlockingChatId === c.chatId ? "Ochilmoqda..." : "+1 dars"}
+                              </button>
+                            )}
+                            <Link
+                              href={`/kurs-analitika?trackId=${encodeURIComponent(c.trackId)}&chatId=${encodeURIComponent(String(c.chatId))}`}
+                              className="btn btn-primary"
+                              style={{ fontSize: "0.78rem" }}
+                            >
+                              Tahlil
+                            </Link>
+                            <Link
+                              href={`/results?chatId=${encodeURIComponent(String(c.chatId))}`}
+                              className="btn btn-outline"
+                              style={{ fontSize: "0.78rem" }}
+                            >
+                              Sessiyalar
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  </>
                 )}
               </div>
             </>
