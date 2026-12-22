@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { IconFlask } from "@/components/Icons";
 import {
   getGoogleIdToken,
   checkLoginSessionWithRetry,
@@ -269,9 +270,11 @@ export default function LoginPage() {
     <div className="login-screen">
       <div className="login-card">
         <div className="login-header">
-          <div className="login-logo">⚗️</div>
+          <div className="login-logo">
+            <IconFlask size={26} />
+          </div>
           <h1>JDA Kimyo Quiz</h1>
-          <p>Yagona admin boshqaruv paneli</p>
+          <p>Yagona admin boshqaruv markazi</p>
         </div>
 
         {error && <div className="alert alert-danger">{error}</div>}
@@ -328,16 +331,15 @@ export default function LoginPage() {
                 justifyContent: "center",
                 gap: "0.6rem",
                 cursor: loading ? "wait" : "pointer",
-                background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
-                boxShadow: "0 4px 12px rgba(37, 99, 235, 0.25)",
+                background: "linear-gradient(135deg, #4f46e5, #6366f1)",
+                boxShadow: "0 6px 16px rgba(79, 70, 229, 0.28)",
                 border: "none",
-                borderRadius: "8px",
+                borderRadius: "10px",
                 color: "#ffffff",
               }}
             >
-              <span>🔐</span>
               <span>
-                {loading ? "Kirish tekshirilmoqda…" : "Google orqali to'g'ridan-to'g'ri kirish"}
+                {loading ? "Kirish tekshirilmoqda…" : "Google orqali kirish"}
               </span>
             </button>
             <div className="widget-container" ref={widgetContainerRef}>

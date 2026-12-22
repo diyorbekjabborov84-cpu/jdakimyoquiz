@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import SessionWarmupBanner from "@/components/SessionWarmupBanner";
+import { useToast } from "@/components/ToastProvider";
+import { IconSend, IconX } from "@/components/Icons";
 import { useAdminSession } from "@/lib/useAdminSession";
 
 interface BotUserItem {
@@ -44,6 +46,7 @@ function durationChoiceToDays(choice: DurationChoice): number | null {
 
 export default function UsersPage() {
   const router = useRouter();
+  const toast = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const {
     adminUser,
@@ -75,6 +78,63 @@ export default function UsersPage() {
   // Modal for granting/updating VIP duration on an existing row
   const [grantModalUser, setGrantModalUser] = useState<BotUserItem | null>(null);
   const [grantModalDuration, setGrantModalDuration] = useState<DurationChoice>("forever");
+
+  // Slide-over Quick Profile Drawer + Direct Message (DM)
+  const [drawerUser, setDrawerUser] = useState<BotUserItem | null>(null);
+  const [drawerResults, setDrawerResults] = useState<any[]>([]);
+  const [drawerLoadingResults, setDrawerLoadingResults] = useState(false);
+  const [dmText, setDmText] = useState("");
+  const [dmSending, setDmSending] = useState(false);
+
+  const openUserDrawer = async (u: BotUserItem) => {
+    setDrawerUser(u);
+    setDmText("");
+    setDrawerResults([]);
+    setDrawerLoadingResults(true);
+    try {
+      const res = await fetch(
+        `/api/results?userId=${encodeURIComponent(String(u.userId))}&limit=6`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.ok && Array.isArray(data.sessions)) {
+          setDrawerResults(data.sessions);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setDrawerLoadingResults(false);
+    }
+  };
+
+  const handleSendDirectMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!drawerUser || !dmText.trim()) return;
+    setDmSending(true);
+    try {
+      const res = await fetch(
+        `/api/users/${encodeURIComponent(String(drawerUser.userId))}/message`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: dmText.trim() }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        toast.success(`Xabar ${drawerUser.firstName || drawerUser.userId} ga muvaffaqiyatli yuborildi!`);
+        setDmText("");
+      } else {
+        toast.error(data?.message || "Xabar yuborib bo‘lmadi.");
+      }
+    } catch {
+      toast.error("Server bilan bog‘lanishda xatolik yuz berdi.");
+    } finally {
+      setDmSending(false);
+    }
+  };
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const searchSeqRef = useRef<number>(0);
@@ -420,18 +480,7 @@ export default function UsersPage() {
             </div>
 
             {notice && (
-              <div
-                className="alert"
-                style={{
-                  margin: "0.75rem 1rem 0",
-                  background: "rgba(34, 197, 94, 0.12)",
-                  border: "1px solid rgba(34, 197, 94, 0.35)",
-                  color: "#86efac",
-                  padding: "0.65rem 0.9rem",
-                  borderRadius: "8px",
-                  fontSize: "0.88rem",
-                }}
-              >
+              <div className="alert alert-success" style={{ margin: "0.75rem 1rem 0" }}>
                 {notice}
               </div>
             )}
@@ -476,7 +525,21 @@ export default function UsersPage() {
                       return (
                         <tr key={rowId}>
                           <td style={{ fontWeight: 600 }}>
-                            {u.firstName} {u.lastName || ""}
+                            <button
+                              type="button"
+                              onClick={() => void openUserDrawer(u)}
+                              style={{
+                                background: "none",
+                                border: "none",
+                                padding: 0,
+                                fontWeight: 700,
+                                color: "var(--primary)",
+                                cursor: "pointer",
+                                textAlign: "left",
+                              }}
+                            >
+                              {u.firstName} {u.lastName || ""}
+                            </button>
                           </td>
                           <td>
                             <code>{u.userId}</code>
@@ -487,7 +550,7 @@ export default function UsersPage() {
                                 href={`https://t.me/${u.username}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                style={{ color: "#60a5fa" }}
+                                style={{ color: "var(--primary)", fontWeight: 500 }}
                               >
                                 @{u.username}
                               </a>
@@ -503,22 +566,22 @@ export default function UsersPage() {
                             )}
                           </td>
                           <td>
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
                               {vip.active ? (
                                 <>
                                   <span className="badge badge-success">
                                     {u.publicPrivateExpiresAt
-                                      ? `⏳ ${formatShortDate(u.publicPrivateExpiresAt)} gacha`
-                                      : "🌟 Faol (Cheksiz)"}
+                                      ? `${formatShortDate(u.publicPrivateExpiresAt)} gacha`
+                                      : "Faol (Cheksiz)"}
                                   </span>
                                   <button
                                     type="button"
                                     disabled={busy}
                                     onClick={() => applyPublicAccessChange(rowId, { enabled: false })}
-                                    className="btn btn-outline"
-                                    style={{ padding: "0.2rem 0.5rem", fontSize: "0.75rem", color: "#f87171", borderColor: "rgba(248,113,113,0.4)" }}
+                                    className="btn btn-danger-outline"
+                                    style={{ padding: "0.22rem 0.52rem", fontSize: "0.75rem" }}
                                   >
-                                    {busy ? "⏳" : "🔒 Bekor qilish"}
+                                    {busy ? "..." : "Bekor qilish"}
                                   </button>
                                   <button
                                     type="button"
@@ -528,15 +591,15 @@ export default function UsersPage() {
                                       setGrantModalDuration("30");
                                     }}
                                     className="btn btn-outline"
-                                    style={{ padding: "0.2rem 0.5rem", fontSize: "0.75rem" }}
+                                    style={{ padding: "0.22rem 0.52rem", fontSize: "0.75rem" }}
                                   >
-                                    ⏱ Muddat
+                                    Muddat
                                   </button>
                                 </>
                               ) : (
                                 <>
                                   {vip.expired && (
-                                    <span className="badge badge-warning">⌛ Muddati tugagan</span>
+                                    <span className="badge badge-warning">Muddati tugagan</span>
                                   )}
                                   <button
                                     type="button"
@@ -545,13 +608,22 @@ export default function UsersPage() {
                                       setGrantModalUser(u);
                                       setGrantModalDuration("forever");
                                     }}
-                                    className="btn btn-outline"
-                                    style={{ padding: "0.22rem 0.6rem", fontSize: "0.78rem", color: "#4ade80", borderColor: "rgba(74,222,128,0.4)" }}
+                                    className="btn btn-emerald"
+                                    style={{ padding: "0.24rem 0.6rem", fontSize: "0.76rem" }}
                                   >
-                                    {busy ? "⏳" : "🔓 Ruxsat berish"}
+                                    {busy ? "..." : "Ruxsat berish"}
                                   </button>
                                 </>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => void openUserDrawer(u)}
+                                className="btn btn-outline"
+                                style={{ padding: "0.24rem 0.55rem", fontSize: "0.75rem" }}
+                                title="Profil va shaxsiy xabar yuborish"
+                              >
+                                <IconSend size={12} /> Xabar
+                              </button>
                             </div>
                           </td>
                           <td style={{ color: "var(--text-secondary)", fontSize: "0.8rem" }}>
@@ -649,6 +721,137 @@ export default function UsersPage() {
               >
                 {savingUserId ? "⏳ Saqlanmoqda..." : "✅ Tasdiqlash"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Slide-over User Quick Profile & Direct Message Drawer */}
+      {drawerUser && (
+        <div className="drawer-backdrop" onClick={() => setDrawerUser(null)}>
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <div>
+                <h3 style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+                  {drawerUser.firstName} {drawerUser.lastName || ""}
+                </h3>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                  {drawerUser.username ? `@${drawerUser.username} · ` : ""}
+                  <code>{drawerUser.userId}</code>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ padding: "0.35rem" }}
+                onClick={() => setDrawerUser(null)}
+                aria-label="Yopish"
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+
+            <div className="drawer-body">
+              {/* Status summary */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "0.65rem",
+                }}
+              >
+                <div style={{ padding: "0.75rem", borderRadius: "10px", background: "var(--bg-card)", border: "1px solid var(--border-color)" }}>
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Shaxsiy chat</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.86rem", marginTop: "3px" }}>
+                    {drawerUser.privateChatActive ? "Faol (/start)" : "Nofaol"}
+                  </div>
+                </div>
+                <div style={{ padding: "0.75rem", borderRadius: "10px", background: "var(--bg-card)", border: "1px solid var(--border-color)" }}>
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Ommaviy VIP ruxsat</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.86rem", marginTop: "3px" }}>
+                    {isVipActive(drawerUser).active
+                      ? drawerUser.publicPrivateExpiresAt
+                        ? `${formatShortDate(drawerUser.publicPrivateExpiresAt)} gacha`
+                        : "Doimiy faol"
+                      : "Berilmagan"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Direct Message form */}
+              <form
+                onSubmit={handleSendDirectMessage}
+                style={{
+                  padding: "1rem",
+                  borderRadius: "12px",
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border-color)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.65rem",
+                }}
+              >
+                <label className="form-label" style={{ marginBottom: 0 }}>
+                  Bot nomidan shaxsiy xabar (DM) yuborish
+                </label>
+                <textarea
+                  rows={4}
+                  className="form-input"
+                  placeholder="Masalan: Assalomu alaykum! 5-dars testini yakunlashni unutmang — /menu orqali davom etishingiz mumkin."
+                  value={dmText}
+                  onChange={(e) => setDmText(e.target.value)}
+                  disabled={dmSending}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={dmSending || !dmText.trim()}
+                >
+                  <IconSend size={14} />
+                  {dmSending ? "Yuborilmoqda..." : "Shaxsiy xabar yuborish"}
+                </button>
+              </form>
+
+              {/* Recent quiz activity */}
+              <div>
+                <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.55rem" }}>
+                  Oxirgi test natijalari
+                </div>
+                {drawerLoadingResults ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Yuklanmoqda...</div>
+                ) : drawerResults.length === 0 ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                    Yaqin orada yakunlangan test natijalari topilmadi.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    {drawerResults.map((s: any) => (
+                      <div
+                        key={s.sessionId}
+                        style={{
+                          padding: "0.65rem 0.8rem",
+                          borderRadius: "9px",
+                          border: "1px solid var(--border-color)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "0.5rem",
+                          fontSize: "0.8rem",
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {s.quizTitle || s.quizId}
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                            {formatDate(s.createdAt)}
+                          </div>
+                        </div>
+                        <span className="badge badge-next">{s.quizId}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

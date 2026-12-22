@@ -5,6 +5,7 @@ import {
   getKursLessons,
   isValidKursTrackId,
   KursContentType,
+  KursTrackId,
   parseKursQuizId,
 } from "../kurs/kursRepository.js";
 import {
@@ -526,4 +527,153 @@ export async function getSessionLeaderboard(sessionId: string): Promise<{
     console.error(`[ResultsService] Sessiya reytingini olishda xatolik (${sessionId}):`, err?.message || err);
     return { sessionInfo: null, leaderboard: [] };
   }
+}
+
+export interface DashboardChartsData {
+  activity14d: Array<{
+    date: string;
+    label: string;
+    attempts: number;
+    uniqueUsers: number;
+  }>;
+  topQuizzes: Array<{
+    quizId: string;
+    quizTitle: string;
+    attempts: number;
+    avgPercentage: number;
+  }>;
+  trackStats: Array<{
+    trackId: KursTrackId;
+    attempts: number;
+    avgPercentage: number;
+    passRate: number;
+  }>;
+  generatedAt: string;
+}
+
+let cachedChartsData: { data: DashboardChartsData; ts: number; dbRef: unknown } | null = null;
+const CHARTS_CACHE_TTL_MS = 60_000;
+
+export function resetDashboardChartsCacheForTest(): void {
+  cachedChartsData = null;
+}
+
+/**
+ * Bosh sahifa grafiklari uchun 14 kunlik faollik, TOP-5 test va kurslar kesimidagi ko'rsatkichlar
+ */
+export async function getDashboardChartsData(): Promise<DashboardChartsData> {
+  const db = getFirestoreDb();
+  const now = Date.now();
+  if (
+    cachedChartsData &&
+    cachedChartsData.dbRef === db &&
+    now - cachedChartsData.ts < CHARTS_CACHE_TTL_MS
+  ) {
+    return cachedChartsData.data;
+  }
+
+  // Oxirgi 14 kunlik kalendar kunlari (Toshkent UTC+5 ga yaqinlashish uchun +5h siljitish)
+  const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
+  const days: Array<{ date: string; label: string; attempts: number; users: Set<number> }> = [];
+  const dayMap = new Map<string, { date: string; label: string; attempts: number; users: Set<number> }>();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now + TASHKENT_OFFSET_MS - i * 86_400_000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const dateKey = `${yyyy}-${mm}-${dd}`;
+    const entry = { date: dateKey, label: `${dd}.${mm}`, attempts: 0, users: new Set<number>() };
+    days.push(entry);
+    dayMap.set(dateKey, entry);
+  }
+
+  const quizMap = new Map<
+    string,
+    { quizId: string; quizTitle: string; attempts: number; sumPct: number }
+  >();
+  const trackAcc: Record<
+    KursTrackId,
+    { attempts: number; sumPct: number; passedCount: number }
+  > = {
+    k0_ch1: { attempts: 0, sumPct: 0, passedCount: 0 },
+    k0_ch2: { attempts: 0, sumPct: 0, passedCount: 0 },
+    org_0: { attempts: 0, sumPct: 0, passedCount: 0 },
+  };
+
+  if (db) {
+    try {
+      const docs = await fetchRecentResultsDocs(db, 800);
+      for (const doc of docs) {
+        const raw = doc.data();
+        if (!raw) continue;
+        const norm = normalizeStoredResultRow(raw);
+        const ts = Date.parse(norm.createdAt);
+        if (Number.isFinite(ts)) {
+          const shifted = new Date(ts + TASHKENT_OFFSET_MS);
+          const dateKey = `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+          const bucket = dayMap.get(dateKey);
+          if (bucket) {
+            bucket.attempts += 1;
+            if (norm.userId > 0) bucket.users.add(norm.userId);
+          }
+        }
+
+        const qEntry = quizMap.get(norm.quizId) || {
+          quizId: norm.quizId,
+          quizTitle: norm.quizTitle,
+          attempts: 0,
+          sumPct: 0,
+        };
+        qEntry.attempts += 1;
+        qEntry.sumPct += norm.percentage;
+        quizMap.set(norm.quizId, qEntry);
+
+        if (isValidKursTrackId(norm.trackId)) {
+          const t = trackAcc[norm.trackId];
+          t.attempts += 1;
+          t.sumPct += norm.percentage;
+          if (norm.passed) t.passedCount += 1;
+        }
+      }
+    } catch (err: any) {
+      console.warn("[ResultsService] Dashboard charts o'qishda xatolik:", err?.message || err);
+    }
+  }
+
+  const topQuizzes = Array.from(quizMap.values())
+    .sort((a, b) => b.attempts - a.attempts)
+    .slice(0, 5)
+    .map((q) => ({
+      quizId: q.quizId,
+      quizTitle: q.quizTitle,
+      attempts: q.attempts,
+      avgPercentage: q.attempts > 0 ? Math.round(q.sumPct / q.attempts) : 0,
+    }));
+
+  const trackStats: DashboardChartsData["trackStats"] = (["k0_ch1", "k0_ch2", "org_0"] as KursTrackId[]).map(
+    (trackId) => {
+      const t = trackAcc[trackId];
+      return {
+        trackId,
+        attempts: t.attempts,
+        avgPercentage: t.attempts > 0 ? Math.round(t.sumPct / t.attempts) : 0,
+        passRate: t.attempts > 0 ? Math.round((t.passedCount / t.attempts) * 100) : 0,
+      };
+    }
+  );
+
+  const data: DashboardChartsData = {
+    activity14d: days.map((d) => ({
+      date: d.date,
+      label: d.label,
+      attempts: d.attempts,
+      uniqueUsers: d.users.size,
+    })),
+    topQuizzes,
+    trackStats,
+    generatedAt: new Date(now).toISOString(),
+  };
+
+  cachedChartsData = { data, ts: now, dbRef: db };
+  return data;
 }

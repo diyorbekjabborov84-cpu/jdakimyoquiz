@@ -7,6 +7,8 @@ import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import StatCard from "@/components/StatCard";
 import SessionWarmupBanner from "@/components/SessionWarmupBanner";
+import { useToast } from "@/components/ToastProvider";
+import { IconSend } from "@/components/Icons";
 import { useAdminSession } from "@/lib/useAdminSession";
 import {
   KURS_TRACKS_UI,
@@ -113,9 +115,9 @@ function formatDateTime(iso: string | null | undefined): string {
 }
 
 function getPercentColor(pct: number): string {
-  if (pct >= 70) return "#34d399";
-  if (pct >= 50) return "#fbbf24";
-  return "#f87171";
+  if (pct >= 70) return "#059669";
+  if (pct >= 50) return "#d97706";
+  return "#dc2626";
 }
 
 function extractFilename(disposition: string | null, fallback: string): string {
@@ -126,8 +128,15 @@ function extractFilename(disposition: string | null, fallback: string): string {
 
 export default function KursAnalitikaPage() {
   const router = useRouter();
+  const toast = useToast();
   const { adminUser, sessionState, isReady, retryAttempt, maxRetries, retrySession } = useAdminSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [nudgeModalOpen, setNudgeModalOpen] = useState(false);
+  const [nudgeText, setNudgeText] = useState(
+    "📚 <b>Eslatma!</b>\n\nBir necha kundan beri kurs testlarida qatnashmadingiz. Bilimlarni mustahkamlash uchun hoziroq <code>/menu</code> orqali dars testlarini ishlab chiqing!"
+  );
+  const [nudgeSending, setNudgeSending] = useState(false);
 
   const [trackId, setTrackId] = useState<"all" | KursTrackId>("all");
   const [scope, setScope] = useState<"all" | ResultScope>("all");
@@ -304,7 +313,7 @@ export default function KursAnalitikaPage() {
                   className="btn btn-outline"
                   style={{
                     borderColor: "rgba(16, 185, 129, 0.45)",
-                    color: "#34d399",
+                    color: "#059669",
                   }}
                 >
                   {exporting === "summary" ? "⏳ Yuklanmoqda..." : "📥 Jamlanma CSV"}
@@ -560,7 +569,7 @@ export default function KursAnalitikaPage() {
                           width: "10px",
                           height: "10px",
                           borderRadius: "2px",
-                          background: "#a78bfa",
+                          background: "#7c3aed",
                           display: "inline-block",
                         }}
                       />
@@ -651,7 +660,7 @@ export default function KursAnalitikaPage() {
                                     style={{
                                       width: "100%",
                                       height: `${grpHeight}px`,
-                                      background: "#a78bfa",
+                                      background: "#7c3aed",
                                     }}
                                   />
                                 )}
@@ -691,10 +700,21 @@ export default function KursAnalitikaPage() {
                   <h3 className="card-title">
                     ⏰ Passiv o&apos;quvchilar nazorati ({data.passiveDays}+ kun faolsiz) — {passiveParticipants.length} ta
                   </h3>
+                  {passiveParticipants.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ fontSize: "0.78rem", padding: "0.38rem 0.78rem" }}
+                      onClick={() => setNudgeModalOpen(true)}
+                    >
+                      <IconSend size={13} />
+                      Passivlarga eslatma yuborish ({passiveParticipants.length})
+                    </button>
+                  )}
                 </div>
 
                 {passiveParticipants.length === 0 ? (
-                  <p style={{ padding: "1.5rem", color: "#34d399", margin: 0 }}>
+                  <p style={{ padding: "1.5rem", color: "var(--success-text)", margin: 0, fontWeight: 500 }}>
                     ✅ Ajoyib! Tanlangan chegara bo&apos;yicha passiv o&apos;quvchilar yo&apos;q.
                   </p>
                 ) : (
@@ -716,7 +736,7 @@ export default function KursAnalitikaPage() {
                             <td>
                               <Link
                                 href={`/kurs-ishtirokchilari/${encodeURIComponent(String(p.userId))}`}
-                                style={{ fontWeight: 700, color: "#60a5fa", textDecoration: "underline" }}
+                                style={{ fontWeight: 700, color: "#4f46e5", textDecoration: "underline" }}
                               >
                                 {p.ism}
                               </Link>
@@ -777,7 +797,7 @@ export default function KursAnalitikaPage() {
                                   padding: "0.3rem 0.65rem",
                                   fontSize: "0.78rem",
                                   borderColor: "rgba(59, 130, 246, 0.4)",
-                                  color: "#60a5fa",
+                                  color: "#4f46e5",
                                 }}
                               >
                                 Batafsil →
@@ -843,7 +863,7 @@ export default function KursAnalitikaPage() {
                               <td>
                                 <Link
                                   href={`/results?quizId=${encodeURIComponent(lesson.quizId)}`}
-                                  style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
+                                  style={{ fontWeight: 600, color: "#4f46e5", textDecoration: "underline" }}
                                 >
                                   {lesson.quizTitle}
                                 </Link>
@@ -921,13 +941,13 @@ export default function KursAnalitikaPage() {
                       <tbody>
                         {participantRankings.map((r, idx) => (
                           <tr key={r.userId}>
-                            <td style={{ fontWeight: 700, color: idx < 3 ? "#fbbf24" : "var(--text-secondary)" }}>
+                            <td style={{ fontWeight: 700, color: idx < 3 ? "#d97706" : "var(--text-secondary)" }}>
                               {idx + 1}
                             </td>
                             <td>
                               <Link
                                 href={`/kurs-ishtirokchilari/${encodeURIComponent(String(r.userId))}`}
-                                style={{ fontWeight: 700, color: "#60a5fa", textDecoration: "underline" }}
+                                style={{ fontWeight: 700, color: "#4f46e5", textDecoration: "underline" }}
                               >
                                 {r.ism}
                               </Link>
@@ -959,7 +979,7 @@ export default function KursAnalitikaPage() {
                             </td>
                             <td>
                               <strong>{r.solvedModulesCount}</strong> ta modul{" "}
-                              <span style={{ fontSize: "0.78rem", color: "#34d399" }}>
+                              <span style={{ fontSize: "0.78rem", color: "#059669" }}>
                                 (✅ {r.passedModulesCount})
                               </span>
                             </td>
@@ -988,6 +1008,99 @@ export default function KursAnalitikaPage() {
           )}
         </main>
       </div>
+
+      {/* Smart Nudge Modal */}
+      {nudgeModalOpen && (
+        <div
+          onClick={() => {
+            if (!nudgeSending) setNudgeModalOpen(false);
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.45)",
+            backdropFilter: "blur(3px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: "1rem",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#ffffff",
+              border: "1px solid var(--border-color)",
+              borderRadius: "var(--radius-lg)",
+              maxWidth: "480px",
+              width: "100%",
+              padding: "1.5rem",
+              boxShadow: "var(--shadow-lg)",
+            }}
+          >
+            <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: "0.45rem" }}>
+              Passiv o‘quvchilarga eslatma yuborish
+            </h3>
+            <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginBottom: "0.9rem" }}>
+              Jami <b>{Math.min(100, passiveParticipants.length)} nafar</b> passiv o‘quvchiga shaxsiy Telegram xabar yuboriladi:
+            </p>
+            <textarea
+              rows={5}
+              className="form-input"
+              value={nudgeText}
+              onChange={(e) => setNudgeText(e.target.value)}
+              disabled={nudgeSending}
+              style={{ marginBottom: "1rem" }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={nudgeSending}
+                onClick={() => setNudgeModalOpen(false)}
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={nudgeSending || !nudgeText.trim()}
+                onClick={async () => {
+                  setNudgeSending(true);
+                  try {
+                    const res = await fetch("/api/kurs/nudge", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        userIds: passiveParticipants.slice(0, 100).map((p) => p.userId),
+                        message: nudgeText.trim(),
+                      }),
+                    });
+                    const json = await res.json().catch(() => null);
+                    if (res.ok && json?.ok) {
+                      toast.success(
+                        `Eslatma yuborildi: ${json.successful}/${json.total} muvaffaqiyatli` +
+                          (json.failed > 0 ? ` (${json.failed} xato)` : "")
+                      );
+                      setNudgeModalOpen(false);
+                    } else {
+                      toast.error(json?.message || "Eslatma yuborishda xatolik yuz berdi.");
+                    }
+                  } catch {
+                    toast.error("Server bilan bog‘lanishda xatolik yuz berdi.");
+                  } finally {
+                    setNudgeSending(false);
+                  }
+                }}
+              >
+                <IconSend size={14} />
+                {nudgeSending ? "Yuborilmoqda..." : "Ha, yuborilsin"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

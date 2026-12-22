@@ -54,6 +54,10 @@ import { GET as bffBroadcastStatusGet } from "../admin/app/api/broadcast/status/
 import { POST as bffBroadcastPost } from "../admin/app/api/broadcast/route.js";
 import { GET as bffOverviewGet } from "../admin/app/api/overview/route.js";
 import { GET as bffBroadcastHistoryGet } from "../admin/app/api/broadcast/history/route.js";
+import { POST as bffGroupUnlockNextPost } from "../admin/app/api/groups/[chatId]/unlock-next/route.js";
+import { POST as bffUserMessagePost } from "../admin/app/api/users/[userId]/message/route.js";
+import { POST as bffKursNudgePost } from "../admin/app/api/kurs/nudge/route.js";
+import { resetDashboardChartsCacheForTest } from "../src/server/resultsService.js";
 
 function createFakeFirestore() {
   const collections = new Map<string, Map<string, any>>();
@@ -108,6 +112,15 @@ function createFakeFirestore() {
         });
         return makeQ();
       },
+      limit: () => ({
+        get: async () => {
+          const docs = [...getCol(name).entries()].map(([id, d]) => ({
+            id,
+            data: () => ({ ...d }),
+          }));
+          return { docs, empty: docs.length === 0, size: docs.length };
+        },
+      }),
       orderBy: () => ({
         limit: () => ({
           get: async () => {
@@ -695,17 +708,91 @@ async function runPhase7Tests() {
       await new Promise((r) => setTimeout(r, 30));
     }
 
-    // A2: Migrated BFF routes (overview & broadcast/history) work via proxyRenderJson
+    // A2 + Dashboard Charts: Migrated BFF routes (overview & broadcast/history) work via proxyRenderJson
+    resetDashboardChartsCacheForTest();
     const ovRes = await bffOverviewGet(
       makeBffReq("http://localhost:3000/api/overview", "GET", undefined, adminToken)
     );
     assert.equal(ovRes.status, 200);
+    const ovJson = await ovRes.json();
+    assert.ok(ovJson.charts, "Overview javobida charts obyekti bo'lishi kerak");
+    assert.equal(ovJson.charts.activity14d.length, 14, "14 kunlik faollik grafigi 14 ta kundan iborat bo'lishi kerak");
+    assert.equal(ovJson.charts.trackStats.length, 3, "3 ta kurs yo'nalishi statistikasi bo'lishi kerak");
+
     const histRes = await bffBroadcastHistoryGet(
       makeBffReq("http://localhost:3000/api/broadcast/history", "GET", undefined, adminToken)
     );
     assert.equal(histRes.status, 200);
     const histJson = await histRes.json();
     assert.ok(histJson.history.length >= 1);
+
+    // Top Admin Features: +1 unlock-next, Direct Message (DM), Smart Nudge
+    await db.collection(FIRESTORE_COLLECTIONS.KURS_LESSONS).doc("dars_01").set({
+      dars: 1,
+      trackId: "k0_ch1",
+      tur: "dars",
+      mavzu: "1-dars",
+      faol: true,
+      testlar: [{ id: "u1", savol: "S1?", variantlar: { A: "1", B: "2", C: "3", D: "4" }, javob: "A" }],
+    });
+    await db.collection(FIRESTORE_COLLECTIONS.KURS_LESSONS).doc("dars_02").set({
+      dars: 2,
+      trackId: "k0_ch1",
+      tur: "dars",
+      mavzu: "2-dars",
+      faol: true,
+      testlar: [{ id: "u2", savol: "S2?", variantlar: { A: "1", B: "2", C: "3", D: "4" }, javob: "B" }],
+    });
+    await loadKursDarslarFromFirestore();
+    await db.collection(FIRESTORE_COLLECTIONS.GROUPS).doc("-1009911").set(
+      {
+        chatId: -1009911,
+        title: "Kimyo 0 dan — 8 dekabr",
+        mode: "kurs",
+        status: "active",
+        unlockedQuizIds: ["KURS_D01"],
+      },
+      { merge: true }
+    );
+    resetShellStateForTest();
+
+    const unlockRes = await bffGroupUnlockNextPost(
+      makeBffReq("http://localhost:3000/api/groups/-1009911/unlock-next", "POST", undefined, adminToken),
+      { params: Promise.resolve({ chatId: "-1009911" }) }
+    );
+    assert.equal(unlockRes.status, 200);
+    const unlockJson = await unlockRes.json();
+    assert.equal(unlockJson.ok, true);
+    assert.equal(unlockJson.unlockedQuizId, "KURS_D02");
+    assert.equal(unlockJson.unlockedCount, 2);
+
+    const dmBefore = sentBroadcasts.length;
+    const dmRes = await bffUserMessagePost(
+      makeBffReq(
+        "http://localhost:3000/api/users/777111/message",
+        "POST",
+        { message: "<b>Salom!</b> Darsingizni unutmang." },
+        adminToken
+      ),
+      { params: Promise.resolve({ userId: "777111" }) }
+    );
+    assert.equal(dmRes.status, 200);
+    assert.equal(sentBroadcasts.length, dmBefore + 1);
+    assert.equal(sentBroadcasts[sentBroadcasts.length - 1].chatId, 777111);
+
+    const nudgeBefore = sentBroadcasts.length;
+    const nudgeRes = await bffKursNudgePost(
+      makeBffReq(
+        "http://localhost:3000/api/kurs/nudge",
+        "POST",
+        { userIds: [777112, 777113], message: "Eslatma!" },
+        adminToken
+      )
+    );
+    assert.equal(nudgeRes.status, 200);
+    const nudgeJson = await nudgeRes.json();
+    assert.equal(nudgeJson.successful, 2);
+    assert.equal(sentBroadcasts.length, nudgeBefore + 2);
   } finally {
     if (prevRenderUrl === undefined) delete process.env.RENDER_API_URL;
     else process.env.RENDER_API_URL = prevRenderUrl;
@@ -716,6 +803,7 @@ async function runPhase7Tests() {
   // B5: kurs_darslar single-flight dedup & auto-refresh timer lifecycle
   console.log("\n7. [B5] kurs_darslar single-flight dedup va avto-yangilash taymeri...");
   clearKursDarslarForTest();
+  db.rows(FIRESTORE_COLLECTIONS.KURS_LESSONS).clear();
   await db.collection(FIRESTORE_COLLECTIONS.KURS_LESSONS).doc("dars_01").set({
     dars: 1,
     trackId: "k0_ch1",

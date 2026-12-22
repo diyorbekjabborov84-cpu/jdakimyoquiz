@@ -542,7 +542,7 @@ export default function ResultsPage() {
                             {isPrivate ? (
                               <Link
                                 href={`/kurs-ishtirokchilari/${encodeURIComponent(String(sess.chatId))}`}
-                                style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
+                                style={{ fontWeight: 600, color: "#4f46e5", textDecoration: "underline" }}
                               >
                                 {sess.groupTitle || `Shaxsiy (${sess.chatId})`}
                               </Link>
@@ -655,7 +655,7 @@ export default function ResultsPage() {
                         <td>
                           <Link
                             href={`/kurs-ishtirokchilari/${encodeURIComponent(String(entry.userId))}`}
-                            style={{ fontWeight: 600, color: "#60a5fa", textDecoration: "underline" }}
+                            style={{ fontWeight: 600, color: "#4f46e5", textDecoration: "underline" }}
                           >
                             {entry.name}
                           </Link>
@@ -664,7 +664,7 @@ export default function ResultsPage() {
                           )}
                         </td>
                         <td>
-                          <b style={{ color: "#34d399" }}>{entry.score}</b> / {entry.totalQuestions}
+                          <b style={{ color: "#059669" }}>{entry.score}</b> / {entry.totalQuestions}
                         </td>
                         <td style={{ fontSize: "0.85rem" }}>
                           ⏱️ {entry.totalTimeSeconds}s

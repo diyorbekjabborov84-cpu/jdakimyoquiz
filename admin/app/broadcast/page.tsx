@@ -40,6 +40,29 @@ interface BroadcastJobStatus {
   result?: BroadcastHistoryItem;
 }
 
+const BROADCAST_TEMPLATES = [
+  {
+    id: "new_lesson",
+    label: "📚 Yangi dars ochildi",
+    text: "📚 <b>Yangi dars testi ochildi!</b>\n\nHurmatli o‘quvchilar, navbatdagi mavzu bo‘yicha test botga joylandi.\n\n👉 <code>/menu</code> buyrug‘ini bosing va bugun kechgacha ishlab chiqing. Omad!",
+  },
+  {
+    id: "control_test",
+    label: "📝 Nazorat testi e’loni",
+    text: "📝 <b>Nazorat testi boshlandi!</b>\n\nDiqqat! O‘tish chegarasi — <b>75%</b>. Savollarga shoshilmasdan, diqqat bilan javob bering.\n\n👉 Boshlash uchun: <code>/menu</code>",
+  },
+  {
+    id: "live_lesson",
+    label: "🔴 Jonli dars eslatmasi",
+    text: "🔴 <b>Jonli dars boshlanishiga oz qoldi!</b>\n\nBugun soat <b>20:00</b> da yangi mavzuni tahlil qilamiz. Daftar va qalamingizni tayyorlab qo‘ying!\n\nMavzu bo‘yicha savollaringiz bo‘lsa darsda bering.",
+  },
+  {
+    id: "new_public_ok",
+    label: "🧪 Ommaviy test (OK1–OK6)",
+    text: "🧪 <b>Yangi ommaviy organik kimyo testlari!</b>\n\n300 ta saralangan savoldan iborat 6 ta to‘plam botga qo‘shildi:\n<code>/quiz_OK1</code> · <code>/quiz_OK2</code> · <code>/quiz_OK3</code>\n<code>/quiz_OK4</code> · <code>/quiz_OK5</code> · <code>/quiz_OK6</code>\n\nGuruhda yoki shaxsiy ruxsat bilan yechib bilimingizni sinang!",
+  },
+];
+
 function formatTelegramPreviewHtml(text: string): string {
   if (!text) return "";
   const escaped = text
@@ -324,19 +347,19 @@ export default function BroadcastPage() {
                 />
               </div>
               <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                ✅ Yetib bordi: <b style={{ color: "#34d399" }}>{activeJob.successful}</b> · ❌ Xato:{" "}
-                <b style={{ color: "#f87171" }}>{activeJob.failed}</b>
+                ✅ Yetib bordi: <b style={{ color: "var(--success-text)" }}>{activeJob.successful}</b> · ❌ Xato:{" "}
+                <b style={{ color: "var(--danger-text)" }}>{activeJob.failed}</b>
               </div>
             </div>
           )}
 
           {sendResult && (
-            <div className="alert alert-info" style={{ marginBottom: "1.5rem", background: "rgba(16, 185, 129, 0.15)", border: "1px solid #10b981" }}>
-              <div style={{ fontWeight: 600, color: "#34d399", marginBottom: "4px" }}>
+            <div className="alert alert-success" style={{ marginBottom: "1.5rem", flexDirection: "column", gap: "4px" }}>
+              <div style={{ fontWeight: 700 }}>
                 ✅ Xabarnoma muvaffaqiyatli tarqatildi!
               </div>
-              <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                Jami manzillar: <b>{sendResult.totalTargets}</b> | Muvaffaqiyatli: <b style={{ color: "#34d399" }}>{sendResult.successful}</b> | Xatolik: <b style={{ color: "#f87171" }}>{sendResult.failed}</b>
+              <div style={{ fontSize: "0.85rem" }}>
+                Jami manzillar: <b>{sendResult.totalTargets}</b> | Muvaffaqiyatli: <b>{sendResult.successful}</b> | Xatolik: <b>{sendResult.failed}</b>
               </div>
             </div>
           )}
@@ -394,6 +417,24 @@ export default function BroadcastPage() {
                     />
                   </div>
                 )}
+
+                {/* Tezkor shablonlar */}
+                <div>
+                  <label className="form-label">Tezkor shablonlar (bir bosishda to‘ldirish):</label>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                    {BROADCAST_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => setMessageText(tpl.text)}
+                        className="btn btn-outline"
+                        style={{ padding: "0.32rem 0.65rem", fontSize: "0.76rem" }}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 {/* Xabar matni */}
                 <div>
@@ -621,7 +662,10 @@ export default function BroadcastPage() {
                           {item.message}
                         </td>
                         <td>
-                          <b style={{ color: "#34d399" }}>{item.successful}</b> / <span style={{ color: item.failed > 0 ? "#f87171" : "var(--text-muted)" }}>{item.failed}</span>
+                          <b style={{ color: "var(--success-text)" }}>{item.successful}</b> /{" "}
+                          <span style={{ color: item.failed > 0 ? "var(--danger-text)" : "var(--text-muted)" }}>
+                            {item.failed}
+                          </span>
                         </td>
                         <td style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                           {item.admin}

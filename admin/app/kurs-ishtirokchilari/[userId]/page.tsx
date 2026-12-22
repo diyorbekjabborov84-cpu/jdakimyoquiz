@@ -128,9 +128,9 @@ function formatDuration(sec: number): string {
 }
 
 function getPercentColor(pct: number): string {
-  if (pct >= 70) return "#34d399";
-  if (pct >= 50) return "#fbbf24";
-  return "#f87171";
+  if (pct >= 70) return "#059669";
+  if (pct >= 50) return "#d97706";
+  return "#dc2626";
 }
 
 function renderScopeCell(snap: ScopeSnap | null, totalQuestions: number, dimmed: boolean) {
@@ -292,7 +292,7 @@ export default function StudentProgressPage() {
                 <Link
                   href={`/results?userId=${encodeURIComponent(String(user.userId))}`}
                   className="btn btn-outline"
-                  style={{ borderColor: "rgba(59, 130, 246, 0.45)", color: "#60a5fa" }}
+                  style={{ borderColor: "rgba(59, 130, 246, 0.45)", color: "#4f46e5" }}
                 >
                   📊 Natijalarda ko&apos;rish
                 </Link>
@@ -566,7 +566,7 @@ export default function StudentProgressPage() {
                                 👥 Guruh: {ts.solvedGroupCount} ta modul (o&apos;rt. {ts.avgGroupPercentage}%)
                               </div>
                               <div>
-                                ✅ O&apos;tilgan modullar: <strong style={{ color: "#34d399" }}>{ts.passedCount}</strong>
+                                ✅ O&apos;tilgan modullar: <strong style={{ color: "#059669" }}>{ts.passedCount}</strong>
                               </div>
                             </div>
                           </div>
@@ -779,7 +779,7 @@ export default function StudentProgressPage() {
                                     href={`/results?chatId=${encodeURIComponent(String(att.chatId))}`}
                                     style={{
                                       fontSize: "0.8rem",
-                                      color: "#a78bfa",
+                                      color: "#7c3aed",
                                       fontWeight: 600,
                                       textDecoration: "underline",
                                     }}

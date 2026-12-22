@@ -2,23 +2,55 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  IconBook,
+  IconDashboard,
+  IconFlask,
+  IconGraduation,
+  IconMegaphone,
+  IconSettings,
+  IconTrending,
+  IconTrophy,
+  IconUser,
+  IconUsers,
+} from "./Icons";
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const navItems = [
-  { href: "/", label: "Bosh sahifa", icon: "📊", available: true },
-  { href: "/kurs-analitika", label: "Kurs analitikasi", icon: "📈", available: true },
-  { href: "/groups", label: "Guruhlar", icon: "👥", available: true },
-  { href: "/kurs-ishtirokchilari", label: "Kurs ishtirokchilari", icon: "🎓", available: true },
-  { href: "/kurs-testlari", label: "Kurs testlari", icon: "📚", available: true },
-  { href: "/users", label: "Foydalanuvchilar", icon: "👤", available: true },
-  { href: "/broadcast", label: "Xabarnoma yuborish", icon: "📢", available: true },
-  { href: "/results", label: "Natijalar & Reyting", icon: "🏆", available: true },
-  { href: "/settings", label: "Sozlamalar", icon: "⚙️", available: true },
-  { href: "/quizzes", label: "Quizlar va testlar", icon: "🧪", available: true },
+const navSections = [
+  {
+    label: "Asosiy",
+    items: [
+      { href: "/", label: "Bosh sahifa", Icon: IconDashboard },
+      { href: "/results", label: "Natijalar & Reyting", Icon: IconTrophy },
+    ],
+  },
+  {
+    label: "Yopiq Kurslar",
+    items: [
+      { href: "/groups", label: "Guruhlar & Oqimlar", Icon: IconUsers },
+      { href: "/kurs-testlari", label: "Kurs testlari", Icon: IconBook },
+      { href: "/kurs-ishtirokchilari", label: "Kurs ishtirokchilari", Icon: IconGraduation },
+      { href: "/kurs-analitika", label: "Kurs analitikasi", Icon: IconTrending },
+    ],
+  },
+  {
+    label: "Ommaviy Bot",
+    items: [
+      { href: "/quizzes", label: "Ommaviy testlar", Icon: IconFlask },
+      { href: "/users", label: "Foydalanuvchilar & VIP", Icon: IconUser },
+    ],
+  },
+  {
+    label: "Aloqa & Tizim",
+    items: [
+      { href: "/broadcast", label: "Xabarnoma yuborish", Icon: IconMegaphone },
+      { href: "/settings", label: "Sozlamalar & Audit", Icon: IconSettings },
+    ],
+  },
 ];
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
@@ -29,40 +61,49 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       {isOpen && <div className="sidebar-backdrop" onClick={onClose} />}
       <aside className={`sidebar ${isOpen ? "open" : ""}`}>
         <div className="sidebar-header">
-          <div className="logo-badge">⚗️</div>
+          <div className="logo-badge">
+            <IconFlask size={20} />
+          </div>
           <div className="logo-text">
             <h1>JDA Kimyo Quiz</h1>
-            <span>Admin Panel v1.0</span>
+            <span>Boshqaruv markazi</span>
           </div>
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/" && pathname.startsWith(`${item.href}/`));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`nav-link ${isActive ? "active" : ""}`}
-                onClick={onClose}
-              >
-                <div className="nav-item-left">
-                  <span>{item.icon}</span>
-                  <span>{item.label}</span>
-                </div>
-                {!item.available && (
-                  <span className="badge badge-next">Keyingi bosqichda</span>
-                )}
-              </Link>
-            );
-          })}
+          {navSections.map((section) => (
+            <div key={section.label} className="nav-section">
+              <div className="nav-section-label">{section.label}</div>
+              {section.items.map(({ href, label, Icon }) => {
+                const isActive =
+                  pathname === href ||
+                  (href !== "/" && pathname.startsWith(`${href}/`));
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={`nav-link ${isActive ? "active" : ""}`}
+                    onClick={onClose}
+                  >
+                    <div className="nav-item-left">
+                      <Icon size={17} />
+                      <span>{label}</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
-          <div>Loyiha: JDA Kimyo Quiz</div>
-          <div style={{ marginTop: "4px" }}>Vercel &bull; Render &bull; Firestore</div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+            <span className="live-dot live-dot-green" />
+            <span>Tizim faol</span>
+          </div>
+          <div style={{ marginTop: "4px", fontSize: "0.7rem" }}>
+            JDA Kimyo · Render &amp; Firestore
+          </div>
         </div>
       </aside>
     </>

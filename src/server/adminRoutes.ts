@@ -24,7 +24,11 @@ import {
   startBackgroundBroadcast,
 } from "./broadcastService.js";
 import { FIRESTORE_COLLECTIONS, getFirestoreDb } from "../firebase/firestore.js";
-import { getQuizResultsList, getSessionLeaderboard } from "./resultsService.js";
+import {
+  getDashboardChartsData,
+  getQuizResultsList,
+  getSessionLeaderboard,
+} from "./resultsService.js";
 import { getAuditLogs, recordAuditLog } from "./auditService.js";
 import {
   getBotSettings,
@@ -54,6 +58,7 @@ import {
 } from "../shell/shell.js";
 import { applyRestrictionsToStudentReport } from "../bot/handlers/stats.js";
 import {
+  getActiveKursLessons,
   getKursDarslarAdminMeta,
   getKursItemByQuizId,
   getKursLessonSafePreview,
@@ -63,6 +68,7 @@ import {
   isValidKursTrackId,
   KursContentType,
   KursTrackId,
+  loadKursDarslarFromFirestore,
   parseKursQuizId,
   reloadKursDarslar,
   updateKursLessonConfig,
@@ -393,9 +399,10 @@ export function createAdminRouter(
   router.get("/admin/overview", requireAdminAuth, async (_req: Request, res: Response) => {
     try {
       const stats = await getOverviewStats();
-      const [kursMeta, groupsRes] = await Promise.all([
+      const [kursMeta, groupsRes, charts] = await Promise.all([
         getKursDarslarAdminMeta().catch(() => null),
         getGroupsList({ limit: 100 }).catch(() => null),
+        getDashboardChartsData().catch(() => null),
       ]);
       const liveSessions = quizManager.getActiveSessionsOverview();
       const courseCohorts = (groupsRes?.groups || [])
@@ -423,6 +430,7 @@ export function createAdminRouter(
         stats,
         liveSessions,
         courseCohorts,
+        charts,
         kursCacheLoadedAt: kursMeta?.lastLoadedAt ?? null,
         health: {
           service: "jda-kimyo-quiz",
@@ -974,6 +982,247 @@ export function createAdminRouter(
         message: err?.message || "Maxsus ruxsatni yangilashda xatolik yuz berdi.",
       });
     }
+  });
+
+  // 4.2. Muayyan foydalanuvchiga bot nomidan shaxsiy xabar (DM) yuborish
+  router.post("/admin/users/:userId/message", requireAdminAuth, async (req: Request, res: Response) => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_USER_ID",
+        message: "Foydalanuvchi ID musbat butun son bo'lishi kerak.",
+      });
+    }
+
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (!message || message.length > 4000) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_MESSAGE",
+        message: "Xabar matni bo'sh bo'lmasligi va 4000 belgidan oshmasligi kerak.",
+      });
+    }
+
+    if (!telegramApi) {
+      return res.status(503).json({
+        ok: false,
+        error: "TELEGRAM_API_UNAVAILABLE",
+        message: "Telegram API ulanmagan.",
+      });
+    }
+
+    try {
+      try {
+        await telegramApi.sendMessage(userId, message, { parse_mode: "HTML" });
+      } catch (err: any) {
+        const desc = String(err?.description || err?.message || "");
+        if (desc.includes("can't parse entities") || desc.includes("parsing error")) {
+          await telegramApi.sendMessage(userId, message);
+        } else {
+          throw err;
+        }
+      }
+
+      const adminSession = (req as any).adminSession;
+      const adminUser = adminSession?.username || adminSession?.adminId || "admin";
+      await recordAuditLog({
+        admin: adminUser,
+        action: "ADMIN_DIRECT_MESSAGE",
+        details: { targetUserId: userId, length: message.length },
+        ip: req.ip,
+      });
+
+      return res.status(200).json({ ok: true, userId });
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        error: "DIRECT_MESSAGE_FAILED",
+        message:
+          err?.description || err?.message || "Foydalanuvchiga xabar yuborib bo'lmadi (botni bloklagan bo'lishi mumkin).",
+      });
+    }
+  });
+
+  // 4.3. Kurs guruhida navbatdagi bitta yopiq darsni (+1) tezkor ochish
+  router.post("/admin/groups/:chatId/unlock-next", requireAdminAuth, async (req: Request, res: Response) => {
+    const chatId = Number(req.params.chatId);
+    if (!Number.isInteger(chatId) || chatId >= 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_CHAT_ID",
+        message: "Guruh chatId manfiy butun son bo'lishi kerak.",
+      });
+    }
+
+    try {
+      const accessCfg = await getGroupAccessConfig(chatId);
+      const trackId = resolveTrackIdFromGroupMode(accessCfg.mode);
+      if (!trackId) {
+        return res.status(400).json({
+          ok: false,
+          error: "NOT_A_COURSE_GROUP",
+          message: "Bu guruh kurs rejimiga biriktirilmagan.",
+        });
+      }
+
+      if (getActiveKursLessons({ trackId }).length === 0 && getFirestoreDb()) {
+        await loadKursDarslarFromFirestore();
+      }
+      const activeLessons = getActiveKursLessons({ trackId });
+      if (activeLessons.length === 0) {
+        return res.status(400).json({
+          ok: false,
+          error: "NO_TRACK_LESSONS",
+          message: "Ushbu kurs bo'limida faol darslar topilmadi.",
+        });
+      }
+
+      if (accessCfg.unlockedQuizIds === null) {
+        return res.status(200).json({
+          ok: true,
+          chatId,
+          trackId,
+          alreadyAllUnlocked: true,
+          unlockedCount: null,
+          totalTrackLessons: activeLessons.length,
+          message: "Bu guruhda barcha darslar allaqachon ochiq.",
+        });
+      }
+
+      const unlockedSet = new Set(accessCfg.unlockedQuizIds);
+      const nextLesson = activeLessons.find((l) => !unlockedSet.has(l.quizId));
+      if (!nextLesson) {
+        return res.status(200).json({
+          ok: true,
+          chatId,
+          trackId,
+          alreadyAllUnlocked: true,
+          unlockedCount: accessCfg.unlockedQuizIds.length,
+          totalTrackLessons: activeLessons.length,
+          message: "Barcha mavjud darslar allaqachon ochib bo'lingan.",
+        });
+      }
+
+      const nextUnlocked = [...accessCfg.unlockedQuizIds, nextLesson.quizId];
+      await setGroupAccessConfig(chatId, {
+        unlockedQuizIds: nextUnlocked,
+        cohortLabel: accessCfg.cohortLabel,
+      });
+
+      const adminSession = (req as any).adminSession;
+      const adminName = adminSession?.username || adminSession?.adminId || "admin";
+      await recordAuditLog({
+        admin: adminName,
+        action: "GROUP_UNLOCK_NEXT_LESSON",
+        details: {
+          chatId,
+          trackId,
+          unlockedQuizId: nextLesson.quizId,
+          unlockedCount: nextUnlocked.length,
+          totalTrackLessons: activeLessons.length,
+        },
+        ip: req.ip,
+      });
+
+      return res.status(200).json({
+        ok: true,
+        chatId,
+        trackId,
+        alreadyAllUnlocked: false,
+        unlockedQuizId: nextLesson.quizId,
+        unlockedTitle: `${nextLesson.dars}-dars: ${nextLesson.mavzu}`,
+        unlockedCount: nextUnlocked.length,
+        totalTrackLessons: activeLessons.length,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "UNLOCK_NEXT_FAILED",
+        message: err?.message || "Navbatdagi darsni ochishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  // 4.4. Passiv kurs o'quvchilariga aqlli eslatma (Smart Nudge) yuborish
+  router.post("/admin/kurs/nudge", requireAdminAuth, async (req: Request, res: Response) => {
+    const rawIds = req.body?.userIds;
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "USER_IDS_REQUIRED",
+        message: "Kamida bitta o'quvchi tanlanishi kerak.",
+      });
+    }
+
+    const userIds = Array.from(
+      new Set(
+        rawIds
+          .map((id: unknown) => Number(id))
+          .filter((id: number) => Number.isInteger(id) && id > 0)
+      )
+    ).slice(0, 100);
+
+    if (userIds.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_USER_IDS",
+        message: "Yaroqli foydalanuvchi ID lari topilmadi.",
+      });
+    }
+
+    if (!message || message.length > 4000) {
+      return res.status(400).json({
+        ok: false,
+        error: "INVALID_MESSAGE",
+        message: "Eslatma matni bo'sh bo'lmasligi va 4000 belgidan oshmasligi kerak.",
+      });
+    }
+
+    let successful = 0;
+    let failed = 0;
+
+    if (telegramApi) {
+      for (const uid of userIds) {
+        try {
+          await telegramApi.sendMessage(uid, message, { parse_mode: "HTML" });
+          successful += 1;
+        } catch (err: any) {
+          const desc = String(err?.description || err?.message || "");
+          if (desc.includes("can't parse entities") || desc.includes("parsing error")) {
+            try {
+              await telegramApi.sendMessage(uid, message);
+              successful += 1;
+            } catch {
+              failed += 1;
+            }
+          } else {
+            failed += 1;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 45));
+      }
+    } else {
+      successful = userIds.length;
+    }
+
+    const adminSession = (req as any).adminSession;
+    const adminName = adminSession?.username || adminSession?.adminId || "admin";
+    await recordAuditLog({
+      admin: adminName,
+      action: "KURS_PASSIVE_NUDGE",
+      details: { total: userIds.length, successful, failed },
+      ip: req.ip,
+    });
+
+    return res.status(200).json({
+      ok: true,
+      total: userIds.length,
+      successful,
+      failed,
+    });
   });
 
   // 5. Umumiy xabarnoma (Broadcast) yuborish

@@ -374,7 +374,7 @@ export default function SettingsPage() {
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "0.5rem 0", borderBottom: "1px solid var(--border-color)" }}>
                     <span style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>Asosiy Admin Google:</span>
-                    <b style={{ color: "#34d399" }}>{settings?.adminGoogleEmail ?? "diyorbekjabborov84@gmail.com"}</b>
+                    <b style={{ color: "#059669" }}>{settings?.adminGoogleEmail ?? "diyorbekjabborov84@gmail.com"}</b>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "0.5rem 0" }}>
                     <span style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>Tizim Muhiti:</span>
