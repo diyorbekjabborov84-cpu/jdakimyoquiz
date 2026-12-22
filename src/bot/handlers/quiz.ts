@@ -306,6 +306,30 @@ export async function startQuizById(
   const canQueue = quizManager.isQuizActive(chatId) && await isGroupAdmin(ctx);
   const result = await quizManager.startQuiz(chatId, quiz, ctx.api as any, canQueue);
   if (!result.success) {
+    if (result.pausedSessionId) {
+      const pauseMarkup = {
+        inline_keyboard: [
+          [
+            {
+              text: "▶️ Davom ettirish",
+              callback_data: `resume_quiz_${chatId}_${result.pausedSessionId}`,
+            },
+            {
+              text: "🛑 Bekor qilish",
+              callback_data: `stop_quiz_${result.pausedSessionId}`,
+            },
+          ],
+        ],
+      };
+      if (isCallback) {
+        await ctx.answerCallbackQuery({ text: result.message, show_alert: true }).catch(() => {});
+      }
+      await ctx.reply(
+        `${result.message}\n\nYangi test boshlash uchun avval pauzadagi testni davom ettiring yoki bekor qiling:`,
+        { reply_markup: pauseMarkup }
+      );
+      return;
+    }
     await sendFeedback(result.message);
     return;
   }

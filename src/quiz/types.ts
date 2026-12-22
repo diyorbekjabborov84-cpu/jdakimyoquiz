@@ -51,4 +51,5 @@ export interface QuizSession {
   version: number; // Sessiya holati versiyasi (per-chat tartibli yozuv va poyga holatlarini oldini olish uchun)
   finalMessageSent?: boolean; // Yakuniy natija xabari to'liq yuborilganligini tekshirish
   sentChunksCount?: number; // Yakuniy natija xabaridan necha bo'lak muvaffaqiyatli yuborilganligi progressi (retry/restart davom ettirishi uchun)
+  pausedAt?: number; // Pauzaga tushgan vaqt (ms) — 24 soatdan eski pauzalarni avtomatik tozalash uchun
 }

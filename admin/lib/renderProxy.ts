@@ -60,7 +60,7 @@ export async function proxyRenderJson(
       headers,
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(options?.timeoutMs ?? 15000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 25000),
     });
 
     if (response.status === 204) {

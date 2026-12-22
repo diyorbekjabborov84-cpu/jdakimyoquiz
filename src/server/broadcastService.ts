@@ -1,5 +1,5 @@
 import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js";
-import { trackGroupEvent } from "../tracking/tracker.js";
+import { trackGroupEvent, trackUserEvent } from "../tracking/tracker.js";
 import { recordAuditLog } from "./auditService.js";
 
 export interface BroadcastButton {
@@ -32,6 +32,18 @@ export interface BroadcastHistoryItem {
 
 // In-memory zaxira tarix
 const inMemoryHistory: BroadcastHistoryItem[] = [];
+let broadcastInProgress = false;
+
+export class BroadcastInProgressError extends Error {
+  constructor() {
+    super("Hozirda boshqa xabarnoma (broadcast) yuborilmoqda. Tugashini kuting.");
+    this.name = "BroadcastInProgressError";
+  }
+}
+
+export function isBroadcastRunning(): boolean {
+  return broadcastInProgress;
+}
 
 /**
  * Telegram tugma havolasini xavfsiz tozalash va tekshirish
@@ -121,6 +133,21 @@ export async function executeBroadcast(
   req: BroadcastRequest,
   telegramApi: any
 ): Promise<BroadcastHistoryItem> {
+  if (broadcastInProgress) {
+    throw new BroadcastInProgressError();
+  }
+  broadcastInProgress = true;
+  try {
+    return await executeBroadcastInternal(req, telegramApi);
+  } finally {
+    broadcastInProgress = false;
+  }
+}
+
+async function executeBroadcastInternal(
+  req: BroadcastRequest,
+  telegramApi: any
+): Promise<BroadcastHistoryItem> {
   const admin = req.adminUser || "admin";
   const now = Date.now();
   const sentAt = new Date(now).toISOString();
@@ -190,13 +217,17 @@ export async function executeBroadcast(
         failed++;
         console.warn(`[Broadcast] Chat ${chatId} ga yuborishda xatolik:`, desc);
 
-        // Agar bot guruhdan chiqarilgan yoki bloklangan bo'lsa, holatni yangilaymiz
+        // Agar bot guruhdan chiqarilgan yoki shaxsiy chatda bloklangan bo'lsa, tegishli kolleksiyani yangilaymiz
         if (
           desc.includes("kicked") ||
           desc.includes("chat not found") ||
           desc.includes("bot was blocked")
         ) {
-          trackGroupEvent(chatId, { status: "kicked" }).catch(() => {});
+          if (chatId < 0) {
+            trackGroupEvent(chatId, { status: "kicked" }).catch(() => {});
+          } else if (chatId > 0) {
+            trackUserEvent(chatId, { privateChatActive: false }).catch(() => {});
+          }
         }
 
         // Agar Telegram 429 flood wait bersa

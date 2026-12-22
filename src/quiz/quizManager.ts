@@ -19,6 +19,15 @@ export function escapeHtml(text: string): string {
 }
 
 /**
+ * Telegram Poll savol (300) va izoh (200) limitlaridan oshib ketmasligi uchun xavfsiz qisqartirish.
+ */
+export function clampTelegramText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  if (maxLen <= 1) return text.slice(0, maxLen);
+  return `${text.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+/**
  * Quiz yaratuvchisini Telegram HTML formatida xavfsiz shakllantiradi:
  * - "Ism (@username)" -> "Ism (<a href="https://t.me/username">@username</a>)"
  * - "@username" yoki "username" -> "<a href="https://t.me/username">@username</a>"
@@ -215,14 +224,34 @@ export class QuizManager {
     );
   }
 
+  // 24 soatdan eski pauzadagi sessiyalar avtomatik eskirgan deb tozalanadi
+  public static readonly PAUSED_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+  private isPausedSessionExpired(session: QuizSession, now = Date.now()): boolean {
+    if (session.status !== "paused") return false;
+    const pausedAt = session.pausedAt;
+    if (!pausedAt || !Number.isFinite(pausedAt)) return false;
+    return now - pausedAt > QuizManager.PAUSED_SESSION_TTL_MS;
+  }
+
   /**
    * Saqlangan sessiyalarni xotiraga tiklash (server qayta ishga tushganda).
-   * Productionda faqat PostgreSQL bazasidan o'qiladi.
+   * Productionda faqat Firestore bazasidan o'qiladi.
    */
   public async loadPersistedSessions(api?: TelegramApiSender): Promise<void> {
     try {
+      const now = Date.now();
       const savedSessions = await this.sessionStorage.loadAllSessions();
       for (const s of savedSessions) {
+        const isFinishing = s.status === "finishing";
+        const savedAt = typeof s.savedAt === "number" && Number.isFinite(s.savedAt) ? s.savedAt : 0;
+        if (!isFinishing && savedAt > 0 && now - savedAt > QuizManager.PAUSED_SESSION_TTL_MS) {
+          console.log(
+            `[QuizManager] Chat ${s.chatId} uchun 24 soatdan eski pauza sessiyasi tozalandi.`
+          );
+          await this.sessionStorage.deleteSession(s.chatId).catch(() => {});
+          continue;
+        }
         const session = this.populateSession(s);
         // Agar sessiya "finishing" holatida qolgan bo'lsa (restartdan oldin natijalar saqlashda qolgan bo'lsa)
         if (session.status === "finishing" && api) {
@@ -298,6 +327,12 @@ export class QuizManager {
       version: s.version || 1,
       finalMessageSent: Boolean(s.finalMessageSent),
       sentChunksCount: Number(s.sentChunksCount || 0),
+      ...(status === "paused"
+        ? {
+            pausedAt:
+              typeof s.savedAt === "number" && Number.isFinite(s.savedAt) ? s.savedAt : Date.now(),
+          }
+        : {}),
     };
     this.sessions.set(s.chatId, session);
     console.log(
@@ -368,7 +403,14 @@ export class QuizManager {
     quiz: Quiz,
     api: TelegramApiSender,
     canQueue = false
-  ): Promise<{ success: boolean; message: string; queued?: boolean }> {
+  ): Promise<{ success: boolean; message: string; queued?: boolean; pausedSessionId?: string }> {
+    const existingActive = this.sessions.get(chatId);
+    if (!this.chatLocks.has(chatId) && existingActive && this.isPausedSessionExpired(existingActive)) {
+      this.clearSessionTimer(existingActive);
+      this.sessions.delete(chatId);
+      await this.sessionStorage.deleteSession(chatId).catch(() => {});
+    }
+
     if (this.chatLocks.has(chatId) || this.isQuizActive(chatId)) {
       const active = this.sessions.get(chatId);
       if (canQueue && active && active.status === "running" && !this.chatLocks.has(chatId)) {
@@ -385,6 +427,7 @@ export class QuizManager {
       }
       return {
         success: false,
+        ...(active?.status === "paused" ? { pausedSessionId: active.sessionId } : {}),
         message: active?.status === "paused"
           ? "⏸ Joriy test pauzada. Davom ettirish tugmasidan foydalaning."
           : "⏳ Hozir test davom etmoqda. Yakunlanishini kuting.",
@@ -479,6 +522,7 @@ export class QuizManager {
 
     this.clearSessionTimer(session);
     session.status = "paused";
+    session.pausedAt = Date.now();
     session.currentPollId = null;
     session.currentPollMessageId = null;
     session.version += 1;
@@ -592,7 +636,8 @@ export class QuizManager {
     const totalQuestions = session.quiz.questions.length;
     const questionNumber = session.currentQuestionIndex + 1;
 
-    const questionText = `[${questionNumber}/${totalQuestions}] ${q.question}`;
+    const questionText = clampTelegramText(`[${questionNumber}/${totalQuestions}] ${q.question}`, 300);
+    const explanationText = q.explanation ? clampTelegramText(q.explanation, 200) : undefined;
 
     // 0-BOSQICH: Agar savolda rasm bo'lsa, avval rasmni yuboramiz
     if (q.imagePath) {
@@ -620,6 +665,7 @@ export class QuizManager {
         session.currentQuestionIndex = Math.max(-1, session.currentQuestionIndex - 1);
         this.clearSessionTimer(session);
         session.status = "paused";
+        session.pausedAt = Date.now();
         session.currentPollId = null;
         session.currentPollMessageId = null;
         session.version += 1;
@@ -675,7 +721,7 @@ export class QuizManager {
         type: "quiz",
         correct_option_ids: [q.correctOptionId],
         is_anonymous: false, // Foydalanuvchilarni aniqlash uchun noanonim poll
-        explanation: q.explanation,
+        explanation: explanationText,
         open_period: q.timeLimitSeconds, // Telegramning rasmiy taymeri
       });
       if (!this.isCurrentSessionWithStatus(chatId, session, "running")) {
@@ -692,6 +738,7 @@ export class QuizManager {
       session.currentQuestionIndex = Math.max(-1, session.currentQuestionIndex - 1);
       this.clearSessionTimer(session);
       session.status = "paused";
+      session.pausedAt = Date.now();
       session.currentPollId = null;
       session.currentPollMessageId = null;
       session.version += 1;

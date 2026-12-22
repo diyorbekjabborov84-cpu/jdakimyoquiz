@@ -123,9 +123,23 @@ export function filterUnlockedKursLessons<
 const GROUP_MODE_CACHE_TTL_MS = 60_000; // 60 soniya
 const PARTICIPANT_CACHE_TTL_MS = 10 * 60_000; // 10 daqiqa
 const CHECK_ERROR_CACHE_TTL_MS = 30_000; // 30 soniya (vaqtinchalik xatolar uchun)
+const MAX_SHELL_CACHE_SIZE = 5000;
 
-const groupModeCache = new Map<number, { config: GroupAccessConfig; expiresAt: number }>();
-const participantCache = new Map<
+class BoundedMap<K, V> extends Map<K, V> {
+  constructor(private readonly maxSize: number) {
+    super();
+  }
+  override set(key: K, value: V): this {
+    if (!this.has(key) && this.size >= this.maxSize) {
+      const oldestKey = this.keys().next().value;
+      if (oldestKey !== undefined) this.delete(oldestKey);
+    }
+    return super.set(key, value);
+  }
+}
+
+const groupModeCache = new BoundedMap<number, { config: GroupAccessConfig; expiresAt: number }>(MAX_SHELL_CACHE_SIZE);
+const participantCache = new BoundedMap<
   number,
   {
     status: "participant" | "not_participant" | "blocked" | "check_error";
@@ -134,7 +148,7 @@ const participantCache = new Map<
     memberGroupChatIds: number[];
     expiresAt: number;
   }
->();
+>(MAX_SHELL_CACHE_SIZE);
 
 // Guruh o'chirilgan (ochiq_emas) bo'lganda faqat bir marta ogohlantirish yuborish uchun
 const disabledNoticeSentGroups = new Set<number>();
@@ -145,7 +159,7 @@ const loggedDeadKursGroups = new Set<number>();
 const memoryGroupConfigs = new Map<number, GroupAccessConfig>();
 const memoryParticipants = new Map<number, KursParticipantRecord>();
 const memoryPublicPrivateAccess = new Map<number, PublicPrivateAccessInfo>();
-const publicPrivateCache = new Map<number, { info: PublicPrivateAccessInfo; expiresAtMs: number }>();
+const publicPrivateCache = new BoundedMap<number, { info: PublicPrivateAccessInfo; expiresAtMs: number }>(MAX_SHELL_CACHE_SIZE);
 
 const KURS_GROUP_MODES: readonly GroupShellMode[] = [
   "kurs",

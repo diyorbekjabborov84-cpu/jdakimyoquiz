@@ -15,7 +15,11 @@ import {
   verifyGoogleOneTapToken,
   ADMIN_GOOGLE_EMAIL,
 } from "./googleAuth.js";
-import { executeBroadcast, getBroadcastHistory } from "./broadcastService.js";
+import {
+  BroadcastInProgressError,
+  executeBroadcast,
+  getBroadcastHistory,
+} from "./broadcastService.js";
 import { getQuizResultsList, getSessionLeaderboard } from "./resultsService.js";
 import { getAuditLogs, recordAuditLog } from "./auditService.js";
 import {
@@ -111,6 +115,11 @@ export function createAdminRouter(
   const checkLoginRateLimit = (req: Request, res: Response): boolean => {
     const ip = extractClientIpForRateLimit(req);
     const now = Date.now();
+    if (loginAttempts.size > 500) {
+      for (const [k, v] of loginAttempts.entries()) {
+        if (now >= v.resetAt) loginAttempts.delete(k);
+      }
+    }
     const entry = loginAttempts.get(ip);
     if (!entry || now >= entry.resetAt) {
       loginAttempts.set(ip, { count: 1, resetAt: now + 60_000 });
@@ -171,6 +180,8 @@ export function createAdminRouter(
 
   // 1. Telegram Login Widget orqali autentifikatsiya
   router.post("/auth/telegram", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!checkLoginRateLimit(req, res)) return;
     const body: TelegramAuthPayload = req.body;
 
     if (!body || !body.id || !body.hash || !body.auth_date) {
@@ -998,6 +1009,13 @@ export function createAdminRouter(
 
       return res.status(200).json({ ok: true, result });
     } catch (err: any) {
+      if (err instanceof BroadcastInProgressError || err?.name === "BroadcastInProgressError") {
+        return res.status(409).json({
+          ok: false,
+          error: "BROADCAST_IN_PROGRESS",
+          message: err.message,
+        });
+      }
       return res.status(500).json({
         ok: false,
         error: "BROADCAST_FAILED",

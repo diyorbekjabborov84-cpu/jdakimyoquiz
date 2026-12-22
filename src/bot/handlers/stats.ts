@@ -789,6 +789,19 @@ export async function handleMyStatsCommand(
   }
 
   if (shell.shell !== "kurs") {
+    if (shell.hasPublicPrivateAccess) {
+      await ctx.reply(
+        "📊 <b>/natijalar statistikasi</b> hozircha yopiq kurs o‘quvchilari uchun mo‘ljallangan.\n\n" +
+          "Ommaviy testlarni yechish uchun quyidagi menyuni oching:",
+        {
+          parse_mode: "HTML",
+          reply_markup: {
+            inline_keyboard: [[{ text: "🧪 Ommaviy testlar menyusi", callback_data: "m:a:home" }]],
+          },
+        }
+      );
+      return;
+    }
     await replyPrivateNotParticipant(ctx, "not_participant");
     return;
   }

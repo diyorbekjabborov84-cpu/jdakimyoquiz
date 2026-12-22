@@ -830,7 +830,7 @@ export const t3Questions: QuizQuestion[] = [
   },
   {
     id: "t_67",
-    question: "_____________ bu ijtimoiy, iqtisodiy, huquqiy, psixologik qo‘llab-quvvatlashga, bilim va kasb o‘rganishga ehtiyoji va ishtiyoqi bo‘lgan, ishsiz xotin-qizlarning muammolarini aniqlash, bartaraf etish va nazoratini olib borish bo‘yicha ma’lumotlar bazasi hisoblanadi. Yuqoridagi termini belgilang",
+    question: "___ bu ijtimoiy, iqtisodiy, huquqiy, psixologik qo‘llab-quvvatlashga, bilim va kasb o‘rganishga ehtiyoji va ishtiyoqi bo‘lgan, ishsiz xotin-qizlarning muammolarini aniqlash, bartaraf etish va nazoratini olib borish bo‘yicha ma’lumotlar bazasi hisoblanadi. Yuqoridagi termini belgilang",
     options: [
       "Yoshlar daftari",
       "Davlat dasturi",

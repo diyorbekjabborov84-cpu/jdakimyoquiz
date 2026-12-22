@@ -42,6 +42,7 @@ const allTestFiles = [
   "admin-phase5-bff.test.ts",
   "phase6-cohorts-admin.test.ts",
   "vip-public-access.test.ts",
+  "audit-fixes.test.ts",
 ];
 const requested = process.argv.slice(2);
 const testFiles = requested.length ? requested : allTestFiles;

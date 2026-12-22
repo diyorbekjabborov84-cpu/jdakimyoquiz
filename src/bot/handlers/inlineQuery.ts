@@ -195,6 +195,8 @@ function matchesAsosiyQuizQuery(quiz: Quiz, rawQuery: string): boolean {
 export async function handleInlineQuery(ctx: Context): Promise<void> {
   const userId = ctx.inlineQuery?.from?.id ?? ctx.from?.id;
   const rawQuery = ctx.inlineQuery?.query ?? "";
+  const parsedOffset = Number.parseInt(ctx.inlineQuery?.offset || "0", 10);
+  const offset = Number.isFinite(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
   const botUsername =
     (ctx.me as any)?.username || process.env.BOT_USERNAME || "jdakimyoquizbot";
 
@@ -222,7 +224,6 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
       });
 
     for (const lesson of kursLessonsSorted) {
-      if (results.length >= INLINE_QUERY_MAX_RESULTS) break;
       if (!matchesKursLessonQuery(lesson, rawQuery)) continue;
       const trackTime = getTrackEffectiveSettings(settings, lesson.trackId).questionTimeSeconds;
       const article = buildKursLessonInlineArticle(lesson, trackTime, botUsername);
@@ -238,7 +239,6 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
 
     if (!isPureLessonNumberMatch) {
       for (const quiz of allQuizzes) {
-        if (results.length >= INLINE_QUERY_MAX_RESULTS) break;
         if (!matchesAsosiyQuizQuery(quiz, rawQuery)) continue;
         const article = buildAsosiyQuizInlineArticle(quiz, botUsername);
         if (article) {
@@ -249,7 +249,6 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
   } else {
     // Kurs ishtirokchisi bo'lmaganlar uchun faqat asosiy qobiq quizlari ko'rsatiladi
     for (const quiz of allQuizzes) {
-      if (results.length >= INLINE_QUERY_MAX_RESULTS) break;
       if (!matchesAsosiyQuizQuery(quiz, rawQuery)) continue;
       const article = buildAsosiyQuizInlineArticle(quiz, botUsername);
       if (article) {
@@ -258,8 +257,15 @@ export async function handleInlineQuery(ctx: Context): Promise<void> {
     }
   }
 
-  await ctx.answerInlineQuery(results.slice(0, INLINE_QUERY_MAX_RESULTS) as any, {
+  const pageSlice = results.slice(offset, offset + INLINE_QUERY_MAX_RESULTS);
+  const nextOffset =
+    offset + INLINE_QUERY_MAX_RESULTS < results.length
+      ? String(offset + INLINE_QUERY_MAX_RESULTS)
+      : "";
+
+  await ctx.answerInlineQuery(pageSlice as any, {
     is_personal: true,
     cache_time: INLINE_QUERY_CACHE_TIME_SECONDS,
+    ...(nextOffset ? { next_offset: nextOffset } : {}),
   });
 }

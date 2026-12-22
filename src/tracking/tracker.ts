@@ -108,6 +108,40 @@ export class InvalidCursorError extends Error {
 // In-memory cache for overview stats (30s TTL)
 let cachedStats: { data: any; expiresAt: number } | null = null;
 
+// Firestore yozuv portlashining oldini olish uchun yengil throttle (10 daqiqa, max 5000 yozuv)
+const TRACKER_THROTTLE_TTL_MS = 10 * 60_000;
+const TRACKER_THROTTLE_MAX_SIZE = 5000;
+let lastTrackedDbRef: unknown = null;
+const recentGroupWrites = new Map<string, { sig: string; expiresAt: number }>();
+const recentUserWrites = new Map<string, { sig: string; expiresAt: number }>();
+
+function ensureTrackerThrottleDb(db: unknown): void {
+  if (lastTrackedDbRef !== db) {
+    lastTrackedDbRef = db;
+    recentGroupWrites.clear();
+    recentUserWrites.clear();
+  }
+}
+
+function setBoundedThrottleEntry(
+  map: Map<string, { sig: string; expiresAt: number }>,
+  key: string,
+  sig: string,
+  nowMs: number
+): void {
+  if (map.size >= TRACKER_THROTTLE_MAX_SIZE && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, { sig, expiresAt: nowMs + TRACKER_THROTTLE_TTL_MS });
+}
+
+export function resetTrackerThrottleForTest(): void {
+  recentGroupWrites.clear();
+  recentUserWrites.clear();
+  lastTrackedDbRef = null;
+}
+
 // Cursor encode/decode yordamchilari
 export function encodeCursor(payload: Record<string, any>): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -136,9 +170,25 @@ export function decodeCursor(cursorStr: string): Record<string, any> {
 export async function trackGroupEvent(chatId: number | string, payload: TrackGroupPayload = {}): Promise<void> {
   const db = getFirestoreDb();
   if (!db) return;
+  ensureTrackerThrottleDb(db);
 
-  const now = new Date().toISOString();
-  const eventTimestamp = payload.eventTimestamp || Date.now();
+  const nowMs = Date.now();
+  const key = String(chatId);
+  const isCriticalGroupUpdate =
+    payload.status !== undefined ||
+    payload.mode !== undefined ||
+    payload.memberCount !== undefined ||
+    payload.eventTimestamp !== undefined;
+  const groupSig = `${payload.title ?? ""}|${payload.type ?? ""}`;
+  if (!isCriticalGroupUpdate) {
+    const prev = recentGroupWrites.get(key);
+    if (prev && nowMs < prev.expiresAt && prev.sig === groupSig) {
+      return;
+    }
+  }
+
+  const now = new Date(nowMs).toISOString();
+  const eventTimestamp = payload.eventTimestamp || nowMs;
   const settings = await getBotSettings().catch(() => ({ defaultGroupMode: "asosiy" as const }));
 
   try {
@@ -202,6 +252,9 @@ export async function trackGroupEvent(chatId: number | string, payload: TrackGro
         transaction.set(docRef, updateData, { merge: true });
       }
     });
+    if (payload.title !== undefined || payload.type !== undefined) {
+      setBoundedThrottleEntry(recentGroupWrites, key, groupSig, nowMs);
+    }
   } catch (err: any) {
     console.error(`[Tracker] Guruh ma'lumotini saqlashda xatolik (chatId: ${chatId}):`, err?.message || err);
   }
@@ -213,9 +266,22 @@ export async function trackGroupEvent(chatId: number | string, payload: TrackGro
 export async function trackUserEvent(userId: number | string, payload: TrackUserPayload = {}): Promise<void> {
   const db = getFirestoreDb();
   if (!db) return;
+  ensureTrackerThrottleDb(db);
 
-  const now = new Date().toISOString();
-  const eventTimestamp = payload.eventTimestamp || Date.now();
+  const nowMs = Date.now();
+  const key = String(userId);
+  const isCriticalUserUpdate =
+    payload.privateChatActive !== undefined || payload.eventTimestamp !== undefined;
+  const userSig = `${payload.firstName ?? ""}|${payload.lastName ?? ""}|${payload.username ?? ""}`;
+  if (!isCriticalUserUpdate) {
+    const prev = recentUserWrites.get(key);
+    if (prev && nowMs < prev.expiresAt && prev.sig === userSig) {
+      return;
+    }
+  }
+
+  const now = new Date(nowMs).toISOString();
+  const eventTimestamp = payload.eventTimestamp || nowMs;
 
   try {
     const docRef = db.collection(FIRESTORE_COLLECTIONS.USERS).doc(String(userId));
@@ -260,6 +326,9 @@ export async function trackUserEvent(userId: number | string, payload: TrackUser
         transaction.set(docRef, updateData, { merge: true });
       }
     });
+    if (payload.firstName !== undefined || payload.username !== undefined || payload.lastName !== undefined) {
+      setBoundedThrottleEntry(recentUserWrites, key, userSig, nowMs);
+    }
   } catch (err: any) {
     console.error(`[Tracker] Foydalanuvchi ma'lumotini saqlashda xatolik (userId: ${userId}):`, err?.message || err);
   }
