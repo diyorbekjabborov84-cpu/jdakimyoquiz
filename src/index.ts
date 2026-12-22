@@ -1,5 +1,9 @@
 import { loadConfig } from "./config/env.js";
-import { loadKursDarslarFromFirestore } from "./kurs/kursRepository.js";
+import {
+  loadKursDarslarFromFirestore,
+  startKursAutoRefreshTimer,
+  stopKursAutoRefreshTimer,
+} from "./kurs/kursRepository.js";
 import { createBot, syncBotCommands } from "./bot/bot.js";
 import { createApp } from "./server/app.js";
 import { quizManager } from "./quiz/quizManager.js";
@@ -52,12 +56,13 @@ async function bootstrap() {
     console.warn("⚠️ [Bootstrap] Telegram buyruqlar menyusini sozlashda xatolik:", err);
   });
 
-  // 3.1. Kurs darslarini Firestore'dan xotiraga yuklash
+  // 3.1. Kurs darslarini Firestore'dan xotiraga yuklash va 15 daqiqalik avtomatik yangilashni yoqish
   try {
     await loadKursDarslarFromFirestore();
   } catch (err) {
     console.warn("⚠️ [Bootstrap] Kurs darslarini yuklashda xatolik:", err);
   }
+  startKursAutoRefreshTimer();
 
   // 4. Avvalgi saqlangan sessiyalarni tiklash (productionda faqat Firestore bazasidan o'qiladi)
   try {
@@ -126,6 +131,7 @@ async function bootstrap() {
   // Graceful shutdown
   const handleShutdown = async (signal: string) => {
     console.log(`\n🛑 [Shutdown] ${signal} qabul qilindi. Server va bot to'xtatilmoqda...`);
+    stopKursAutoRefreshTimer();
     server.close(() => {
       console.log("🔒 [HTTP Server] To'xtatildi.");
     });

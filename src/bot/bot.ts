@@ -9,6 +9,7 @@ import {
   handleStopQuizCallback,
   handleCheckSubscriptionCallback,
   handleRestartQuizCallback,
+  handleRetryWrongCallback,
   handleResumeQuizCallback,
   handleResumeCommand,
 } from "./handlers/quiz.js";
@@ -52,7 +53,11 @@ export function createBot(token: string): Bot {
         await handler(ctx);
       } finally {
         if (ctx.chat?.type === "group" || ctx.chat?.type === "supergroup") {
-          await ctx.deleteMessage().catch((err) => {
+          await ctx.deleteMessage().catch((err: any) => {
+            const desc = String(err?.description || err?.message || err || "");
+            if (/message can't be deleted|not enough rights|message to delete not found/i.test(desc)) {
+              return;
+            }
             console.warn(`[Bot] Guruhdagi buyruq xabarini o‘chirib bo‘lmadi (${ctx.chat?.id}):`, err);
           });
         }
@@ -75,6 +80,9 @@ export function createBot(token: string): Bot {
 
   // Quizni qayta boshlash («🔄 Qayta yechish» callback query)
   bot.callbackQuery(/^restart_quiz_(.+)$/, handleRestartQuizCallback);
+
+  // Shaxsiy chatda xato qilingan savollarni qayta yechish («🔁 Xatolarimni qayta yechish»)
+  bot.callbackQuery(/^retry_wrong_(.+)$/, handleRetryWrongCallback);
 
   // Aqlli pauzadan davom ettirish («▶️ Qolgan joyidan davom ettirish» callback query)
   bot.callbackQuery(/^resume_quiz(?:_|$)/, handleResumeQuizCallback);

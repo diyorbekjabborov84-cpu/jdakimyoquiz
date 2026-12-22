@@ -22,6 +22,7 @@ export interface Quiz {
   tur?: "dars" | "masala" | "nazorat"; // Kurs elementi turi
   darsNumber?: number; // Dars / to'plam tartib raqami
   passThresholdPercent?: number; // O'tish foizi chegarasi (masalan: 75 yoki 67)
+  isMistakeRetry?: boolean; // Xato qilingan savollar ustida qayta ishlash mini-testi
 }
 
 export interface ParticipantScore {
@@ -52,4 +53,5 @@ export interface QuizSession {
   finalMessageSent?: boolean; // Yakuniy natija xabari to'liq yuborilganligini tekshirish
   sentChunksCount?: number; // Yakuniy natija xabaridan necha bo'lak muvaffaqiyatli yuborilganligi progressi (retry/restart davom ettirishi uchun)
   pausedAt?: number; // Pauzaga tushgan vaqt (ms) — 24 soatdan eski pauzalarni avtomatik tozalash uchun
+  wrongQuestionIds?: Set<string>; // Shaxsiy chatda xato yoki javobsiz qolgan savollar ID to'plami
 }

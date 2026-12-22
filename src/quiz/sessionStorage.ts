@@ -367,10 +367,15 @@ export class FirestoreSessionStorage implements ISessionStorage {
       // Concurrency: tranzaksiya yordamida versiya tekshiruvi (eski versiya yangisini bosib ketmasligi uchun)
       await db.runTransaction(async (transaction) => {
         const docSnap = await transaction.get(docRef);
+        let shouldWriteQuizData = true;
         if (docSnap.exists) {
           const existing = docSnap.data();
           if (existing && typeof existing.version === "number" && session.version < existing.version) {
             return;
+          }
+          // Bir xil sessiya davomida o'zgarmas katta quizData (masalan 50 savollik OK1-OK6) qayta yozilmaydi
+          if (existing && existing.sessionId === session.sessionId && existing.quizData) {
+            shouldWriteQuizData = false;
           }
         }
 
@@ -379,11 +384,10 @@ export class FirestoreSessionStorage implements ISessionStorage {
         const participantsList = Array.from(session.participants.values());
         const answeredList = Array.from(session.answeredUsers);
 
-        transaction.set(docRef, {
+        const basePayload: Record<string, any> = {
           sessionId: session.sessionId,
           chatId: session.chatId,
           quizId: session.quiz.id,
-          quizData: session.quiz,
           status: session.status,
           currentQuestionIndex: session.currentQuestionIndex,
           consecutiveUnansweredCount: session.consecutiveUnansweredCount || 0,
@@ -394,7 +398,16 @@ export class FirestoreSessionStorage implements ISessionStorage {
           finalMessageSent: Boolean(session.finalMessageSent),
           sentChunksCount: Number(session.sentChunksCount || 0),
           updatedAt: new Date().toISOString(),
-        });
+        };
+
+        if (shouldWriteQuizData) {
+          transaction.set(docRef, {
+            ...basePayload,
+            quizData: session.quiz,
+          });
+        } else {
+          transaction.set(docRef, basePayload, { merge: true });
+        }
       });
     });
   }

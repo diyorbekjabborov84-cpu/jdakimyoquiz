@@ -1,6 +1,6 @@
 import { Context } from "grammy";
 import { getQuizById } from "../../quiz/questions.js";
-import { quizManager } from "../../quiz/quizManager.js";
+import { quizManager, shuffleArray } from "../../quiz/quizManager.js";
 import { isGroupAdmin } from "../guards/adminGuard.js";
 import { checkGroupSize } from "../guards/groupSizeGuard.js";
 import { trackGroupEvent } from "../../tracking/tracker.js";
@@ -39,10 +39,17 @@ export async function handleQuizCommand(ctx: Context): Promise<void> {
   const matchText = typeof ctx.match === "string" ? ctx.match.trim() : "";
   const messageText = ctx.message?.text || "";
   const parts = messageText.trim().split(/\s+/);
-  const arg = matchText || (parts.length > 1 ? parts[1] : "");
+  const rawArgStr = matchText || (parts.length > 1 ? parts.slice(1).join(" ") : "");
+  const argTokens = rawArgStr.trim() ? rawArgStr.trim().split(/\s+/) : [];
+  const arg = argTokens[0] || "";
+  const parsedCount = argTokens[1] ? parseInt(argTokens[1], 10) : NaN;
+  const questionLimit =
+    Number.isInteger(parsedCount) && parsedCount >= 5 && parsedCount <= 200
+      ? parsedCount
+      : undefined;
 
   if (arg) {
-    await startQuizById(ctx, arg);
+    await startQuizById(ctx, arg, { questionLimit });
     return;
   }
 
@@ -130,19 +137,25 @@ export async function handleMenuCommand(ctx: Context): Promise<void> {
  */
 export async function handleQuizByIdCommand(ctx: Context): Promise<void> {
   const match = ctx.match;
+  const text = ctx.message?.text || "";
+  const textParts = text.trim().split(/\s+/);
   let quizId = "";
   if (Array.isArray(match) && typeof match[1] === "string") {
     quizId = match[1].trim();
   } else if (typeof match === "string" && match.trim()) {
     quizId = match.trim().replace(/^\/?(quiz_|start_)/i, "");
   } else {
-    const text = ctx.message?.text || "";
-    const command = text.trim().split(/\s+/)[0] || "";
+    const command = textParts[0] || "";
     const withoutBotName = command.split("@")[0];
     quizId = withoutBotName.replace(/^\/(quiz_|start_)/i, "");
   }
+  const parsedCount = textParts[1] ? parseInt(textParts[1], 10) : NaN;
+  const questionLimit =
+    Number.isInteger(parsedCount) && parsedCount >= 5 && parsedCount <= 200
+      ? parsedCount
+      : undefined;
 
-  await startQuizById(ctx, quizId);
+  await startQuizById(ctx, quizId, { questionLimit });
 }
 
 /**
@@ -152,7 +165,7 @@ export async function handleQuizByIdCommand(ctx: Context): Promise<void> {
 export async function startQuizById(
   ctx: Context,
   quizId: string,
-  options?: { fromCallback?: boolean; callbackSuccessText?: string }
+  options?: { fromCallback?: boolean; callbackSuccessText?: string; questionLimit?: number }
 ): Promise<void> {
   const chatType = ctx.chat?.type;
   const chatId = ctx.chat?.id;
@@ -303,6 +316,24 @@ export async function startQuizById(
     }
   }
 
+  // Agar tezkor rejim (masalan 20 ta savol) tanlangan bo'lsa, asl quizni o'zgartirmasdan qisqartirilgan nusxa yaratamiz
+  const limit = options?.questionLimit;
+  if (
+    limit !== undefined &&
+    Number.isInteger(limit) &&
+    limit >= 5 &&
+    limit < quiz.questions.length
+  ) {
+    const sampledQuestions = shuffleArray(quiz.questions)
+      .slice(0, limit)
+      .map((q) => ({ ...q, options: [...q.options] }));
+    quiz = {
+      ...quiz,
+      title: `${quiz.title} (Tezkor ${limit} ta)`,
+      questions: sampledQuestions,
+    };
+  }
+
   const canQueue = quizManager.isQuizActive(chatId) && await isGroupAdmin(ctx);
   const result = await quizManager.startQuiz(chatId, quiz, ctx.api as any, canQueue);
   if (!result.success) {
@@ -380,6 +411,98 @@ export async function handleRestartQuizCallback(ctx: Context): Promise<void> {
     fromCallback: true,
     callbackSuccessText: "🔄 Quiz qayta boshlanmoqda!",
   });
+}
+
+/**
+ * «🔁 Xatolarimni qayta yechish» inline tugmasi (faqat shaxsiy chatda, callback_data: retry_wrong_<token>)
+ */
+export async function handleRetryWrongCallback(ctx: Context): Promise<void> {
+  const chatId = ctx.chat?.id;
+  const userId = ctx.from?.id;
+  if (!chatId || !userId || ctx.chat?.type !== "private" || chatId <= 0) {
+    await ctx
+      .answerCallbackQuery({
+        text: "⚠️ Xatolarni qayta yechish faqat shaxsiy chatda ishlaydi.",
+        show_alert: true,
+      })
+      .catch(() => {});
+    return;
+  }
+
+  const shell = await resolveTrackShell(ctx);
+  if (shell.shell === "yopiq") {
+    if (shell.reason === "group_disabled") {
+      await replyGroupDisabledOnce(ctx);
+    } else {
+      await replyPrivateNotParticipant(ctx, shell.reason);
+    }
+    return;
+  }
+
+  const data = ctx.callbackQuery?.data || "";
+  const token = data.replace(/^retry_wrong_/, "").trim();
+  const entry = token ? quizManager.getMistakeRetryEntry(token) : undefined;
+  if (!entry || entry.chatId !== chatId || entry.userId !== userId) {
+    await ctx
+      .answerCallbackQuery({
+        text: "⏳ Bu xatolar ro‘yxati muddati tugagan yoki topilmadi.",
+        show_alert: true,
+      })
+      .catch(() => {});
+    return;
+  }
+
+  const parsedKurs = parseKursQuizId(entry.sourceQuizId);
+  if (parsedKurs) {
+    if (shell.shell !== "kurs" || !shell.allowedTracks.includes(parsedKurs.trackId)) {
+      await ctx
+        .answerCallbackQuery({
+          text: "⚠️ Sizda ushbu kurs bo‘limiga ruxsat yo‘q.",
+          show_alert: true,
+        })
+        .catch(() => {});
+      return;
+    }
+    const settings = await getBotSettings();
+    if (!getTrackEffectiveSettings(settings, parsedKurs.trackId).enabled) {
+      await ctx
+        .answerCallbackQuery({
+          text: `⏸ «${getKursTrackMeta(parsedKurs.trackId).title}» bo‘limi testlari vaqtincha yopiq.`,
+          show_alert: true,
+        })
+        .catch(() => {});
+      return;
+    }
+    const loadedItem = getKursItemByQuizId(parsedKurs.quizId);
+    if (
+      !loadedItem ||
+      loadedItem.faol === false ||
+      !isKursQuizUnlocked(parsedKurs.quizId, shell.allowedQuizIdsByTrack)
+    ) {
+      await ctx
+        .answerCallbackQuery({
+          text: "🔒 Ushbu dars testi hozircha yopiq.",
+          show_alert: true,
+        })
+        .catch(() => {});
+      return;
+    }
+  } else if (!shell.hasPublicPrivateAccess) {
+    await replyPrivateNotParticipant(ctx, "not_participant");
+    return;
+  }
+
+  const result = await quizManager.startQuiz(chatId, entry.quiz, ctx.api as any, false);
+  if (!result.success) {
+    await ctx.answerCallbackQuery({ text: result.message, show_alert: true }).catch(() => {});
+    return;
+  }
+
+  await ctx
+    .answerCallbackQuery({
+      text: `🔁 Xato qilingan ${entry.quiz.questions.length} ta savol boshlanmoqda!`,
+    })
+    .catch(() => {});
 }
 
 /**

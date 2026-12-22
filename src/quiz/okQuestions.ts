@@ -153,13 +153,13 @@ export const ok1Questions: QuizQuestion[] = [
     id: "ok_12",
     question: "Vyurs reaksiyasida karbanion (R⁻Na⁺) ning ikkinchi R–Cl molekulasi bilan ta’siri qaysi mexanizmga kiradi?",
     options: [
-      "Radikal almashinish (S_R) zanjirli jarayoni",
-      "Elektrofil birikish (A_E) mexanizmi",
-      "Monomolekulyar almashinish (S_N1) mexanizmi",
-      "Bimolekulyar nukleofil almashinish (S_N2)",
+      "Radikal almashinish (Sᵣ) zanjirli jarayoni",
+      "Elektrofil birikish (Aₑ) mexanizmi",
+      "Monomolekulyar almashinish (Sₙ1) mexanizmi",
+      "Bimolekulyar nukleofil almashinish (Sₙ2)",
     ],
     correctOptionId: 3,
-    explanation: "Kuchli nukleofil karbanion R⁻ ikkinchi R–Cl ning δ⁺ uglerodiga orqa tomondan hujum qilib Cl⁻ ni S_N2 bo‘yicha siqib chiqaradi.",
+    explanation: "Kuchli nukleofil karbanion R⁻ ikkinchi R–Cl ning δ⁺ uglerodiga orqa tomondan hujum qilib Cl⁻ ni Sₙ2 bo‘yicha siqib chiqaradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -246,11 +246,11 @@ export const ok1Questions: QuizQuestion[] = [
     options: [
       "3° > 2° > 1° > CH₃X",
       "2° > 3° > CH₃X > 1°",
-      "CH₃X > 1° > 2° (S_N2 ga o‘xshash)",
+      "CH₃X > 1° > 2° (Sₙ2 ga o‘xshash)",
       "Barchasi bir xil tezlikda reaksiyaga kirishadi",
     ],
     correctOptionId: 2,
-    explanation: "Reaksiya S_N2-turdagi nukleofil almashinishga o‘xshash kechgani uchun CH₃X > 1° > 2° tartibida boradi.",
+    explanation: "Reaksiya Sₙ2-turdagi nukleofil almashinishga o‘xshash kechgani uchun CH₃X > 1° > 2° tartibida boradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -310,7 +310,7 @@ export const ok1Questions: QuizQuestion[] = [
     question: "Geterogen katalitik gidrogenlashda (Pt, Pd, Ni) vodorod atomlari alkenga qanday tartibda birikadi?",
     options: [
       "Tekislikning qarama-qarshi tomonidan (anti)",
-      "Tartibsiz radikal-zanjir (S_R) yo‘li bilan",
+      "Tartibsiz radikal-zanjir (Sᵣ) yo‘li bilan",
       "Bosqichma-bosqich karbokation orqali",
       "Qo‘shbog‘ tekisligining bir tomonidan (sin)",
     ],
@@ -558,11 +558,11 @@ export const ok1Questions: QuizQuestion[] = [
     options: [
       "I₂ va hν yorug‘ligi, suvli eritmada",
       "KI va konsentrlangan H₂SO₄, 150 °C",
-      "NaI va quruq atseton (S_N2 mexanizm)",
+      "NaI va quruq atseton (Sₙ2 mexanizm)",
       "HI va qizil fosfor, benzol eritmasida",
     ],
     correctOptionId: 2,
-    explanation: "NaI atsetonda eriydi, hosil bo‘lgan NaCl va NaBr esa cho‘kmaga tushib S_N2 muvozanatni 1-yodpropan tomonga siljitadi.",
+    explanation: "NaI atsetonda eriydi, hosil bo‘lgan NaCl va NaBr esa cho‘kmaga tushib Sₙ2 muvozanatni 1-yodpropan tomonga siljitadi.",
     timeLimitSeconds: 20,
   },
   {
@@ -2719,7 +2719,7 @@ export const ok5Questions: QuizQuestion[] = [
       "C–C masofasi teng (0,140 nm) barqaror ion",
     ],
     correctOptionId: 3,
-    explanation: "C₇H₇⁺ da 6 π-e⁻ 7 ta sp²-uglerodda tekis (+1/7) delokallangan, suvda eriydigan barqaror tuzlar (C₇H₇⁺Br⁻, t_suy = 203 °C) hosil qiladi.",
+    explanation: "C₇H₇⁺ da 6 π-e⁻ 7 ta sp²-uglerodda tekis (+1/7) delokallangan, suvda eriydigan barqaror tuzlar (C₇H₇⁺Br⁻, t(suy) = 203 °C) hosil qiladi.",
     timeLimitSeconds: 20,
   },
   {
@@ -2841,7 +2841,7 @@ export const ok5Questions: QuizQuestion[] = [
   },
   {
     id: "ok_218",
-    question: "Aromatik elektrofil almashinish (S_EAr) mexanizmida reaksiya tezligini belgilovchi (sekin) bosqich qaysi?",
+    question: "Aromatik elektrofil almashinish (SₑAr) mexanizmida reaksiya tezligini belgilovchi (sekin) bosqich qaysi?",
     options: [
       "Elektrofil zarrachaning hosil bo‘lishi",
       "σ-Kompleks (arenoniy) hosil bo‘lishi",
@@ -2849,7 +2849,7 @@ export const ok5Questions: QuizQuestion[] = [
       "Proton ajralib aromatiklik tiklanishi",
     ],
     correctOptionId: 1,
-    explanation: "S_EAr da eng sekin (limitlovchi) bosqich π-kompleksdan σ-kompleks hosil bo‘lishidir, chunki bunda halqaning aromatikligi vaqtincha buziladi.",
+    explanation: "SₑAr da eng sekin (limitlovchi) bosqich π-kompleksdan σ-kompleks hosil bo‘lishidir, chunki bunda halqaning aromatikligi vaqtincha buziladi.",
     timeLimitSeconds: 20,
   },
   {
@@ -2906,7 +2906,7 @@ export const ok5Questions: QuizQuestion[] = [
   },
   {
     id: "ok_223",
-    question: "Aromatik halqadagi galogen o‘rinbosarlari (–F, –Cl, –Br, –I) keyingi S_EAr reaksiyasini qanday boshqaradi?",
+    question: "Aromatik halqadagi galogen o‘rinbosarlari (–F, –Cl, –Br, –I) keyingi SₑAr reaksiyasini qanday boshqaradi?",
     options: [
       "Halqani faollashtiradi, o- va p-ga yo‘naltiradi",
       "Halqani dezaktivlaydi, m-holatga yo‘naltiradi",
@@ -2932,7 +2932,7 @@ export const ok5Questions: QuizQuestion[] = [
   },
   {
     id: "ok_225",
-    question: "Benzolning sulfolanish reaksiyasi boshqa S_EAr reaksiyalaridan qaysi muhim xususiyati bilan farq qiladi?",
+    question: "Benzolning sulfolanish reaksiyasi boshqa SₑAr reaksiyalaridan qaysi muhim xususiyati bilan farq qiladi?",
     options: [
       "Qaytar jarayon bo‘lib, desulfolanishi mumkin",
       "Faqat UB-nur ta’sirida radikal borishi bilan",
@@ -3057,7 +3057,7 @@ export const ok5Questions: QuizQuestion[] = [
       "Etilbenzol (C₆H₅C₂H₅)",
     ],
     correctOptionId: 1,
-    explanation: "Fridel–Krafts atsillashida benzol + CH₃COCl (AlCl₃) → atsetofenon (metilfenilketon) + HCl. Reaksiya S_EAr mexanizmi bo‘yicha ketadi.",
+    explanation: "Fridel–Krafts atsillashida benzol + CH₃COCl (AlCl₃) → atsetofenon (metilfenilketon) + HCl. Reaksiya SₑAr mexanizmi bo‘yicha ketadi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3187,7 +3187,7 @@ export const ok5Questions: QuizQuestion[] = [
       "benzol > fenantren > naftalin > antratsen",
     ],
     correctOptionId: 3,
-    explanation: "Bitta halqa uchun E_stab: benzol (150) > fenantren (128,3) > naftalin (127,5) > antratsen (116,7) kJ/mol.",
+    explanation: "Bitta halqa uchun E(stab): benzol (150) > fenantren (128,3) > naftalin (127,5) > antratsen (116,7) kJ/mol.",
     timeLimitSeconds: 20,
   },
   {
@@ -3366,13 +3366,13 @@ export const ok6Questions: QuizQuestion[] = [
     id: "ok_258",
     question: "Optik faol spirtning SOCl₂ bilan reaksiyasi piridin ishtirokisiz va piridin ishtirokida qaysi mexanizmlarda boradi?",
     options: [
-      "Piridinsiz S_N2 (inversiya), piridin bilan S_Ni (saqlanish)",
-      "Piridinsiz S_N1 (ratsemat), piridin bilan S_N2 (inversiya)",
-      "Piridinsiz E2 (alken), piridin bilan S_N1 (ratsemat)",
-      "Piridinsiz S_Ni (saqlanish), piridin bilan S_N2 (inversiya)",
+      "Piridinsiz Sₙ2 (inversiya), piridin bilan Sₙi (saqlanish)",
+      "Piridinsiz Sₙ1 (ratsemat), piridin bilan Sₙ2 (inversiya)",
+      "Piridinsiz E2 (alken), piridin bilan Sₙ1 (ratsemat)",
+      "Piridinsiz Sₙi (saqlanish), piridin bilan Sₙ2 (inversiya)",
     ],
     correctOptionId: 3,
-    explanation: "Darzen reaksiyasida piridinsiz oraliq alkilxlorsulfit S_Ni orqali konfiguratsiyani saqlab parchalanadi; piridin ishtirokida Cl⁻ teskari hujum qilib S_N2 inversiya beradi.",
+    explanation: "Darzen reaksiyasida piridinsiz oraliq alkilxlorsulfit Sₙi orqali konfiguratsiyani saqlab parchalanadi; piridin ishtirokida Cl⁻ teskari hujum qilib Sₙ2 inversiya beradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3416,7 +3416,7 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_262",
-    question: "Birlamchi alkilgalogenidlarning suvli ishqor bilan gidrolizi (S_N2) qanday kinetik qonuniyatga bo‘ysunadi?",
+    question: "Birlamchi alkilgalogenidlarning suvli ishqor bilan gidrolizi (Sₙ2) qanday kinetik qonuniyatga bo‘ysunadi?",
     options: [
       "v = k[R–CH₂–X], bir bosqichli monomolekulyar",
       "v = k[HO⁻], ikki bosqichli monomolekulyar",
@@ -3424,12 +3424,12 @@ export const ok6Questions: QuizQuestion[] = [
       "v = k[R–CH₂–X][HO⁻], bir bosqichli sinxron",
     ],
     correctOptionId: 3,
-    explanation: "S_N2 — bir bosqichli sinxron bimolekulyar jarayon. Tezlik ham substrat, ham nukleofil konsentratsiyasiga to‘g‘ri proporsional: v = k[R–CH₂–X][HO⁻].",
+    explanation: "Sₙ2 — bir bosqichli sinxron bimolekulyar jarayon. Tezlik ham substrat, ham nukleofil konsentratsiyasiga to‘g‘ri proporsional: v = k[R–CH₂–X][HO⁻].",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_263",
-    question: "S_N2 o‘tish holatida markaziy uglerod atomining gibridlanishi va koordinatsion soni qanday bo‘ladi?",
+    question: "Sₙ2 o‘tish holatida markaziy uglerod atomining gibridlanishi va koordinatsion soni qanday bo‘ladi?",
     options: [
       "sp²-gibridlangan, pentakoordinatsiyalangan",
       "sp³-gibridlangan, tetrakoordinatsiyalangan",
@@ -3437,12 +3437,12 @@ export const ok6Questions: QuizQuestion[] = [
       "sp²-gibridlangan, trikoordinatsiyalangan karbkation",
     ],
     correctOptionId: 0,
-    explanation: "S_N2 o‘tish holatida markaziy C atomi sp²-gibridlanib, uchta o‘rinbosar bir tekislikda, kiruvchi Nu va chiquvchi X esa 180° o‘qda qisman bog‘langan bo‘ladi.",
+    explanation: "Sₙ2 o‘tish holatida markaziy C atomi sp²-gibridlanib, uchta o‘rinbosar bir tekislikda, kiruvchi Nu va chiquvchi X esa 180° o‘qda qisman bog‘langan bo‘ladi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_264",
-    question: "Optik faol birlamchi yoki ikkilamchi substrat S_N2 mexanizmda reaksiyaga kirishganda stereokimyoviy natija nima?",
+    question: "Optik faol birlamchi yoki ikkilamchi substrat Sₙ2 mexanizmda reaksiyaga kirishganda stereokimyoviy natija nima?",
     options: [
       "To‘liq ratsemizatsiya (50% R va 50% S aralashmasi)",
       "Konfiguratsiyaning to‘liq saqlanishi (retensiya)",
@@ -3455,7 +3455,7 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_265",
-    question: "Alkilgalogenidlarning S_N2 reaksiyasidagi faollik qatori qaysi javobda to‘g‘ri ko‘rsatilgan?",
+    question: "Alkilgalogenidlarning Sₙ2 reaksiyasidagi faollik qatori qaysi javobda to‘g‘ri ko‘rsatilgan?",
     options: [
       "3° > 2° > 1° > CH₃X",
       "CH₃X > 1° > 2° > 3°",
@@ -3463,25 +3463,25 @@ export const ok6Questions: QuizQuestion[] = [
       "1° > 3° > 2° > CH₃X",
     ],
     correctOptionId: 1,
-    explanation: "Fazoviy (sterik) to‘siq ortishi bilan nukleofilning teskari hujumi qiyinlashadi; shuning uchun S_N2 faolligi CH₃X > 1° > 2° ≫ 3° tartibida kamayadi.",
+    explanation: "Fazoviy (sterik) to‘siq ortishi bilan nukleofilning teskari hujumi qiyinlashadi; shuning uchun Sₙ2 faolligi CH₃X > 1° > 2° ≫ 3° tartibida kamayadi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_266",
     question: "Etilbromidning DMSO muhitida NaCN bilan reaksiyasida qaysi mahsulot va qaysi mexanizm bo‘yicha hosil bo‘ladi?",
     options: [
-      "Etilizonitril, S_N1 mexanizmi (2 bosqichli)",
+      "Etilizonitril, Sₙ1 mexanizmi (2 bosqichli)",
       "Etannitril, E2 mexanizmi (eliminirlash)",
-      "Propannitril, S_N2 mexanizmi (1 bosqichli)",
-      "Butannitril, S_N2 mexanizmi (Valden inversiyasi)",
+      "Propannitril, Sₙ2 mexanizmi (1 bosqichli)",
+      "Butannitril, Sₙ2 mexanizmi (Valden inversiyasi)",
     ],
     correctOptionId: 2,
-    explanation: "CH₃CH₂Br + NaCN → CH₃CH₂CN (propannitril) + NaBr. Birlamchi galogenid + kuchli CN⁻ + aproton DMSO da reaksiya S_N2 sinxron mexanizmda boradi (Kolbe sintezi).",
+    explanation: "CH₃CH₂Br + NaCN → CH₃CH₂CN (propannitril) + NaBr. Birlamchi galogenid + kuchli CN⁻ + aproton DMSO da reaksiya Sₙ2 sinxron mexanizmda boradi (Kolbe sintezi).",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_267",
-    question: "Uchlamchi butilbromid ((CH₃)₃C–Br) ning suvli ishqorda S_N2 emas, balki S_N1 mexanizmda borishiga nima sabab?",
+    question: "Uchlamchi butilbromid ((CH₃)₃C–Br) ning suvli ishqorda Sₙ2 emas, balki Sₙ1 mexanizmda borishiga nima sabab?",
     options: [
       "Sterik ekranlanish va barqaror 3° karbokation",
       "C–Br bog‘ining o‘ta mustahkamligi va qutbsizligi",
@@ -3489,12 +3489,12 @@ export const ok6Questions: QuizQuestion[] = [
       "Suv molekulasining qutbli aproton erituvchi ekanligi",
     ],
     correctOptionId: 0,
-    explanation: "Uchta metil guruhi orqa hujumni to‘sib qo‘yadi (S_N2 imkonsiz), biroq +I va giperkonyugatsiya hisobiga barqaror yassi (sp²) uchlamchi karbokation oson hosil bo‘ladi.",
+    explanation: "Uchta metil guruhi orqa hujumni to‘sib qo‘yadi (Sₙ2 imkonsiz), biroq +I va giperkonyugatsiya hisobiga barqaror yassi (sp²) uchlamchi karbokation oson hosil bo‘ladi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_268",
-    question: "S_N1 reaksiyasining tezlikni belgilovchi (sekin) bosqichi va tezlik tenglamasi qaysi javobda to‘g‘ri berilgan?",
+    question: "Sₙ1 reaksiyasining tezlikni belgilovchi (sekin) bosqichi va tezlik tenglamasi qaysi javobda to‘g‘ri berilgan?",
     options: [
       "Nu birikishi; v = k[Nu⁻]",
       "C–X uzilishi; v = k[R₃C–X]",
@@ -3502,12 +3502,12 @@ export const ok6Questions: QuizQuestion[] = [
       "Proton ajralishi; v = k[R₃C⁺][H₂O]",
     ],
     correctOptionId: 1,
-    explanation: "S_N1 asinxron ikki bosqichli jarayon: 1-bosqich (sekin) C–X geterolitik uzilib karbokation hosil qiladi, shuning uchun tezlik v = k[substrat].",
+    explanation: "Sₙ1 asinxron ikki bosqichli jarayon: 1-bosqich (sekin) C–X geterolitik uzilib karbokation hosil qiladi, shuning uchun tezlik v = k[substrat].",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_269",
-    question: "Xiral uchlamchi alkilgalogenid S_N1 mexanizmda gidrolizlanganda qanday stereokimyoviy mahsulot hosil bo‘ladi?",
+    question: "Xiral uchlamchi alkilgalogenid Sₙ1 mexanizmda gidrolizlanganda qanday stereokimyoviy mahsulot hosil bo‘ladi?",
     options: [
       "Faqat bitta enantiomer (to‘liq Valden inversiyasi)",
       "Faqat dastlabki izomer (to‘liq konfiguratsiya saqlanishi)",
@@ -3520,7 +3520,7 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_270",
-    question: "Qaysi erituvchilar va katalizator S_N1 mexanizmini kuchli tezlashtiradi?",
+    question: "Qaysi erituvchilar va katalizator Sₙ1 mexanizmini kuchli tezlashtiradi?",
     options: [
       "DMSO, DMFA (aproton) va kuchli asoslar",
       "Geksan, benzol (qutbsiz) va peroksidlar",
@@ -3533,7 +3533,7 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_271",
-    question: "Ikkilamchi alkilgalogenidda qaysi sharoitlar S_N2 mexanizmini S_N1 dan ustun qiladi?",
+    question: "Ikkilamchi alkilgalogenidda qaysi sharoitlar Sₙ2 mexanizmini Sₙ1 dan ustun qiladi?",
     options: [
       "Kuchli nukleofil + aproton erituvchi (DMSO)",
       "Kuchsiz nukleofil + qutbli proton erituvchi (H₂O)",
@@ -3541,12 +3541,12 @@ export const ok6Questions: QuizQuestion[] = [
       "Suyultirilgan spirt + kuchsiz asos (HCOOH muhiti)",
     ],
     correctOptionId: 0,
-    explanation: "Kuchli nukleofil (CN⁻, RS⁻, I⁻, RO⁻) va qutbli aproton erituvchi (DMSO, DMFA, atseton) nukleofilni erkin saqlab, bimolekulyar S_N2 ni keskin tezlashtiradi.",
+    explanation: "Kuchli nukleofil (CN⁻, RS⁻, I⁻, RO⁻) va qutbli aproton erituvchi (DMSO, DMFA, atseton) nukleofilni erkin saqlab, bimolekulyar Sₙ2 ni keskin tezlashtiradi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_272",
-    question: "Nima uchun qutbli aproton erituvchilar (DMFA, DMSO) S_N2 reaksiyasini suvga nisbatan tezlashtiradi?",
+    question: "Nima uchun qutbli aproton erituvchilar (DMFA, DMSO) Sₙ2 reaksiyasini suvga nisbatan tezlashtiradi?",
     options: [
       "Ular nukleofil anionni vodorod bog‘i bilan o‘raydi",
       "Ular kationni solvatlab, anionni erkin qoldiradi",
@@ -3572,7 +3572,7 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_274",
-    question: "E2 eliminirlash reaksiyasi eng past aktivlanish energiyasi bilan borishi uchun C_β–H va C_α–Br bog‘lari qanday joylashishi shart?",
+    question: "E2 eliminirlash reaksiyasi eng past aktivlanish energiyasi bilan borishi uchun Cᵦ–H va Cₐ–Br bog‘lari qanday joylashishi shart?",
     options: [
       "Anti-periplanar (bir tekislikda, 180°)",
       "Sin-periplanar (bir tomonda, 0° burchakda)",
@@ -3580,7 +3580,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Gosh-konformatsiyada (60° burchak ostida)",
     ],
     correctOptionId: 0,
-    explanation: "E2 sinxron mexanizmda uzilayotgan C_β–H va C_α–Br bog‘lari bir tekislikda, 180° (anti-koplanar) joylashganda p-orbitallar qoplanishi va π-bog‘ hosil bo‘lishi optimal kechadi.",
+    explanation: "E2 sinxron mexanizmda uzilayotgan Cᵦ–H va Cₐ–Br bog‘lari bir tekislikda, 180° (anti-koplanar) joylashganda p-orbitallar qoplanishi va π-bog‘ hosil bo‘lishi optimal kechadi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3611,15 +3611,15 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_277",
-    question: "Kornblyum qoidasiga ko‘ra, ambident nukleofilning S_N2 va S_N1 reaksiyalari qaysi reaksion markaz bo‘ylab boradi?",
+    question: "Kornblyum qoidasiga ko‘ra, ambident nukleofilning Sₙ2 va Sₙ1 reaksiyalari qaysi reaksion markaz bo‘ylab boradi?",
     options: [
-      "S_N2 — qutblanuvchanligi katta; S_N1 — elektromanfiyligi katta",
-      "S_N2 — elektromanfiyligi katta; S_N1 — qutblanuvchanligi katta",
+      "Sₙ2 — qutblanuvchanligi katta; Sₙ1 — elektromanfiyligi katta",
+      "Sₙ2 — elektromanfiyligi katta; Sₙ1 — qutblanuvchanligi katta",
       "Har ikki mexanizmda ham faqat elektromanfiy atom bog‘lanadi",
       "Har ikki mexanizmda ham faqat musbat zaryadli atom hujum qiladi",
     ],
     correctOptionId: 0,
-    explanation: "Kornblyum qoidasi (1955): S_N1 (zaryad nazorati) da elektromanfiyroq («qattiq») atom, S_N2 (orbital nazorat) da esa qutblanuvchanligi yuqori («yumshoq») atom hujum qiladi.",
+    explanation: "Kornblyum qoidasi (1955): Sₙ1 (zaryad nazorati) da elektromanfiyroq («qattiq») atom, Sₙ2 (orbital nazorat) da esa qutblanuvchanligi yuqori («yumshoq») atom hujum qiladi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3632,7 +3632,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Har ikkisida ham faqat alkilnitrit (R–ONO) olinadi",
     ],
     correctOptionId: 1,
-    explanation: "NaNO₂/DMFA (S_N2) da qutblanuvchan N-markaz hujum qilib nitroalkan (R–NO₂) beradi. AgNO₂ ishtirokida AgX↓ tushib S_N1-xarakter kuchayadi va O-markaz alkilnitrit (R–ONO) beradi.",
+    explanation: "NaNO₂/DMFA (Sₙ2) da qutblanuvchan N-markaz hujum qilib nitroalkan (R–NO₂) beradi. AgNO₂ ishtirokida AgX↓ tushib Sₙ1-xarakter kuchayadi va O-markaz alkilnitrit (R–ONO) beradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3645,7 +3645,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Asosiy: 2-nitropropan; qo‘shimcha: izopropilnitrit",
     ],
     correctOptionId: 2,
-    explanation: "DMSO/DMFA da S_N2 ustunlik qilib C-markaz orqali 2-metilpropannitril (asosiy) beradi; ikkilamchi substratning qisman S_N1 ulushi N-markaz orqali izopropilizonitril beradi.",
+    explanation: "DMSO/DMFA da Sₙ2 ustunlik qilib C-markaz orqali 2-metilpropannitril (asosiy) beradi; ikkilamchi substratning qisman Sₙ1 ulushi N-markaz orqali izopropilizonitril beradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3658,7 +3658,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Asosiy: 2-nitropropan; qo‘shimcha: izopropilnitrit",
     ],
     correctOptionId: 3,
-    explanation: "Qutbli aproton DMSO da S_N2 bo‘yicha N-markaz hujum qilib 2-nitropropan (asosiy) beradi; qisman S_N1 xarakter esa O-markaz orqali izopropilnitrit beradi.",
+    explanation: "Qutbli aproton DMSO da Sₙ2 bo‘yicha N-markaz hujum qilib 2-nitropropan (asosiy) beradi; qisman Sₙ1 xarakter esa O-markaz orqali izopropilnitrit beradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3671,7 +3671,7 @@ export const ok6Questions: QuizQuestion[] = [
       "B: vinilsianid; C: 2-metilpropannitril",
     ],
     correctOptionId: 0,
-    explanation: "A = allilxlorid. DMSO da S_N2 orqali B = allilsianid (3-butennitril, C-markaz) asosiy bo‘ladi; barqaror allil karbkationining qisman S_N1 ulushi C = allilizonitril beradi.",
+    explanation: "A = allilxlorid. DMSO da Sₙ2 orqali B = allilsianid (3-butennitril, C-markaz) asosiy bo‘ladi; barqaror allil karbkationining qisman Sₙ1 ulushi C = allilizonitril beradi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3736,7 +3736,7 @@ export const ok6Questions: QuizQuestion[] = [
       "I₂ + atseton; yashil rangli eritma hosil bo‘ladi",
     ],
     correctOptionId: 1,
-    explanation: "C₂H₅OH + 4I₂ + 6NaHCO₃ (60–70 °C) → CHI₃↓ + HCOONa + 5NaI + 5H₂O + 6CO₂↑. Yodoform limon-sariq, o‘tkir hidli antiseptik kristall moddadir (T_suyuq ≈ 116–119 °C).",
+    explanation: "C₂H₅OH + 4I₂ + 6NaHCO₃ (60–70 °C) → CHI₃↓ + HCOONa + 5NaI + 5H₂O + 6CO₂↑. Yodoform limon-sariq, o‘tkir hidli antiseptik kristall moddadir (T(suyuq) ≈ 116–119 °C).",
     timeLimitSeconds: 20,
   },
   {
@@ -3744,7 +3744,7 @@ export const ok6Questions: QuizQuestion[] = [
     question: "Etanoldan yodoform olish mexanizmidagi to‘g‘ri ketma-ketlik qaysi javobda keltirilgan?",
     options: [
       "Yodlanish → degidratlanish → radikal parchalanish",
-      "Oksidlanish → reduksiya → S_N2 almashinish",
+      "Oksidlanish → reduksiya → Sₙ2 almashinish",
       "Oksidlanish → α-yodlanish (I₃C–CHO) → OH⁻ hujumi",
       "Elektrofil birikish → E2 eliminirlash → CHI₃",
     ],
@@ -3762,7 +3762,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Xlor atomining bo‘sh d-orbitali H bilan bog‘langani uchun",
     ],
     correctOptionId: 0,
-    explanation: "Cl ning 3p bo‘linmagan jufti qo‘shbog‘ π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C–Cl ga qisman qo‘shbog‘ xarakteri beradi (0,176 nm → 0,169 nm), S_N da inert qiladi.",
+    explanation: "Cl ning 3p bo‘linmagan jufti qo‘shbog‘ π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C–Cl ga qisman qo‘shbog‘ xarakteri beradi (0,176 nm → 0,169 nm), Sₙ da inert qiladi.",
     timeLimitSeconds: 20,
   },
   {
@@ -3821,22 +3821,22 @@ export const ok6Questions: QuizQuestion[] = [
     id: "ok_293",
     question: "Allilxloridning suvli suyultirilgan NaOH va konsentrlangan NaOH bilan reaksiyasi mos ravishda qaysi mexanizmda boradi?",
     options: [
-      "Suyultirilgan: A_E; konsentrlangan: E1",
-      "Suyultirilgan: S_N2; konsentrlangan: S_N1",
-      "Suyultirilgan: S_N1; konsentrlangan: S_N2",
-      "Har ikkisida ham qo‘shbog‘ga elektrofil birikish (A_E)",
+      "Suyultirilgan: Aₑ; konsentrlangan: E1",
+      "Suyultirilgan: Sₙ2; konsentrlangan: Sₙ1",
+      "Suyultirilgan: Sₙ1; konsentrlangan: Sₙ2",
+      "Har ikkisida ham qo‘shbog‘ga elektrofil birikish (Aₑ)",
     ],
     correctOptionId: 2,
-    explanation: "Qutbli protik muhit/suyultirilgan NaOH da allil karbkationi orqali S_N1, konsentrlangan NaOH da esa kuchli OH⁻ hujumi bilan S_N2 borib allil spirti hosil bo‘ladi.",
+    explanation: "Qutbli protik muhit/suyultirilgan NaOH da allil karbkationi orqali Sₙ1, konsentrlangan NaOH da esa kuchli OH⁻ hujumi bilan Sₙ2 borib allil spirti hosil bo‘ladi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_294",
     question: "Benzolga suvsiz AlCl₃ ishtirokida ortiqcha Cl₂ ta’sir ettirilganda qaysi mahsulot va qaysi mexanizmda hosil bo‘ladi?",
     options: [
-      "Geksaxloran (C₆H₆Cl₆), radikal birikish (A_R) mexanizmi",
+      "Geksaxloran (C₆H₆Cl₆), radikal birikish (Aᵣ) mexanizmi",
       "1,2,4-Trixlorbenzol (C₆H₃Cl₃), eliminirlash (E2)",
-      "Xlorbenzol (C₆H₅Cl), nukleofil almashinish (S_NAr)",
+      "Xlorbenzol (C₆H₅Cl), nukleofil almashinish (SₙAr)",
       "Geksaxlorbenzol (C₆Cl₆), elektrofil almashinish",
     ],
     correctOptionId: 3,
@@ -3866,7 +3866,7 @@ export const ok6Questions: QuizQuestion[] = [
       "Har ikkisida ham faqat benzilbromid olinadi",
     ],
     correctOptionId: 1,
-    explanation: "FeBr₃ ishtirokida halqada S_EAr (π- va σ-kompleks orqali) → o-, p-bromtoluol. hν ta’sirida yon zanjirda S_R (barqaror benzil radikali) → benzilbromid.",
+    explanation: "FeBr₃ ishtirokida halqada SₑAr (π- va σ-kompleks orqali) → o-, p-bromtoluol. hν ta’sirida yon zanjirda Sᵣ (barqaror benzil radikali) → benzilbromid.",
     timeLimitSeconds: 20,
   },
   {
@@ -3876,7 +3876,7 @@ export const ok6Questions: QuizQuestion[] = [
       "1-Brom-3-fenilpropan (γ-radikal orqali)",
       "1-Brom-2-fenilpropan (β-radikal orqali)",
       "1-Brom-1-fenilpropan (α-benzil radikali orqali)",
-      "p-Brompropilbenzol (S_EAr mexanizm orqali)",
+      "p-Brompropilbenzol (SₑAr mexanizm orqali)",
     ],
     correctOptionId: 2,
     explanation: "α-Radikal toq elektroni aromatik halqa π-sistemasi bilan konyugatsiyalanib o‘ta barqaror bo‘lgani uchun bromlanish α-uglerodda boradi: C₆H₅–CH(Br)–CH₂CH₃.",
@@ -3884,20 +3884,20 @@ export const ok6Questions: QuizQuestion[] = [
   },
   {
     id: "ok_298",
-    question: "Oddiy galogenbenzollarda (masalan, xlorbenzol) C_ar–Cl bog‘i nukleofil almashinishga (S_N) nega nihoyatda chidamli?",
+    question: "Oddiy galogenbenzollarda (masalan, xlorbenzol) C(ar)–Cl bog‘i nukleofil almashinishga (Sₙ) nega nihoyatda chidamli?",
     options: [
       "Halqadagi Cl faqat +I effekt berib elektron zichlikni oshiradi",
-      "Aromatik halqa C_ar–Cl bog‘ini fazoviy to‘liq yopib qo‘yadi",
-      "C_ar–Cl bog‘i sof ion bog‘ bo‘lgani uchun uzilmaydi",
+      "Aromatik halqa C(ar)–Cl bog‘ini fazoviy to‘liq yopib qo‘yadi",
+      "C(ar)–Cl bog‘i sof ion bog‘ bo‘lgani uchun uzilmaydi",
       "Cl ning bo‘linmagan jufti halqa bilan p,π-konyugatsiyalangan",
     ],
     correctOptionId: 3,
-    explanation: "Galogen juft elektronlari benzol π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C_ar–X bog‘iga qisman qo‘shbog‘ xarakteri va yuqori mustahkamlik beradi.",
+    explanation: "Galogen juft elektronlari benzol π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C(ar)–X bog‘iga qisman qo‘shbog‘ xarakteri va yuqori mustahkamlik beradi.",
     timeLimitSeconds: 20,
   },
   {
     id: "ok_299",
-    question: "2,4-Dinitroftorbenzol + C₃H₇NH₂ (S_NAr) reaksiyasida oraliq kompleks va galogenlarning faollik qatori qaysi?",
+    question: "2,4-Dinitroftorbenzol + C₃H₇NH₂ (SₙAr) reaksiyasida oraliq kompleks va galogenlarning faollik qatori qaysi?",
     options: [
       "Meyzengeymer kompleksi; F ≫ Cl ≈ Br > I",
       "Uiland σ-kompleksi; I > Br > Cl ≫ F",
@@ -3912,10 +3912,10 @@ export const ok6Questions: QuizQuestion[] = [
     id: "ok_300",
     question: "Elektronoaktseptor guruhsiz xlorbenzolga NaNH₂/NH₃ ta’sir ettirib anilin olish qaysi mexanizm orqali boradi?",
     options: [
-      "Bir bosqichli sinxron S_N2 mexanizmi",
+      "Bir bosqichli sinxron Sₙ2 mexanizmi",
       "Eliminirlash–birikish (dehidrobenzol/arin)",
-      "Meyzengeymer σ-kompleksi (S_NAr)",
-      "Erkin radikal zanjir mexanizmi (S_R)",
+      "Meyzengeymer σ-kompleksi (SₙAr)",
+      "Erkin radikal zanjir mexanizmi (Sᵣ)",
     ],
     correctOptionId: 1,
     explanation: "Faollashtirilmagan galogenarenlar kuchli asos (NaNH₂) bilan avval NaCl va NH₃ ajratib dehidrobenzol (arin) hosil qiladi, so‘ng NH₃ birikib anilin beradi.",
@@ -3966,7 +3966,7 @@ export const ok4Quiz: Quiz = {
 export const ok5Quiz: Quiz = {
   id: "OK5",
   title: "Organik kimyo: Arenlar (OK5)",
-  description: "201–250-savollar: Xyukkel qoidasi, nobenzoidlar, S_EAr mexanizmi, o-/p-/m-yo‘naltirish, Fridel–Krafts, bifenil va naftalin (20s/savol)",
+  description: "201–250-savollar: Xyukkel qoidasi, nobenzoidlar, SₑAr mexanizmi, o-/p-/m-yo‘naltirish, Fridel–Krafts, bifenil va naftalin (20s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3976,7 +3976,7 @@ export const ok5Quiz: Quiz = {
 export const ok6Quiz: Quiz = {
   id: "OK6",
   title: "Organik kimyo: Galogenli uglevodorodlar (OK6)",
-  description: "251–300-savollar: Finkelshteyn, Darzen, Svars, S_N2/S_N1, E2/E1, Kornblyum, Grinyar, vinil/allil va S_NAr (20s/savol)",
+  description: "251–300-savollar: Finkelshteyn, Darzen, Svars, Sₙ2/Sₙ1, E2/E1, Kornblyum, Grinyar, vinil/allil va SₙAr (20s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,

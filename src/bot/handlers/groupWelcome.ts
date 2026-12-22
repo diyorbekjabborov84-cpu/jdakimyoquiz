@@ -9,6 +9,21 @@ import { getKursTrackMeta } from "../../kurs/kursCatalog.js";
 
 // Bir xil guruhga qisqa vaqt ichida takroriy yuborilishining oldini oluvchi kesh (chatId -> timestamp)
 const recentlyWelcomed = new Map<number, number>();
+const RECENTLY_WELCOMED_TTL_MS = 60_000;
+const RECENTLY_WELCOMED_MAX_SIZE = 1000;
+
+function pruneRecentlyWelcomed(now: number): void {
+  for (const [id, ts] of recentlyWelcomed.entries()) {
+    if (now - ts > RECENTLY_WELCOMED_TTL_MS) {
+      recentlyWelcomed.delete(id);
+    }
+  }
+  while (recentlyWelcomed.size >= RECENTLY_WELCOMED_MAX_SIZE) {
+    const oldestKey = recentlyWelcomed.keys().next().value;
+    if (oldestKey === undefined) break;
+    recentlyWelcomed.delete(oldestKey);
+  }
+}
 
 /**
  * my_chat_member hodisasi: Bot guruhga qo'shilganda yoki huquqlari o'zgarganda chaqiriladi.
@@ -97,6 +112,7 @@ export async function sendGroupWelcomeMessage(ctx: Context, chatId: number): Pro
     // 15 soniya ichida bu guruhga allaqachon yo'riqnoma yuborilgan (dublikatni cheklash)
     return;
   }
+  pruneRecentlyWelcomed(now);
   recentlyWelcomed.set(chatId, now);
 
   const mode = await getGroupShellMode(chatId).catch(() => "asosiy" as const);

@@ -25,6 +25,21 @@ interface BroadcastHistoryItem {
   sentAt: string;
 }
 
+interface BroadcastJobStatus {
+  id: string;
+  status: "running" | "completed" | "failed";
+  target: string;
+  totalTargets: number;
+  processed: number;
+  successful: number;
+  failed: number;
+  admin: string;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  result?: BroadcastHistoryItem;
+}
+
 function formatTelegramPreviewHtml(text: string): string {
   if (!text) return "";
   const escaped = text
@@ -66,17 +81,67 @@ export default function BroadcastPage() {
   const [sending, setSending] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [sendResult, setSendResult] = useState<any | null>(null);
+  const [activeJob, setActiveJob] = useState<BroadcastJobStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Tarix
   const [history, setHistory] = useState<BroadcastHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
-  // Auth tasdiqlangach tarixni yuklash
+  // Auth tasdiqlangach tarixni va faol fon jarayonini yuklash
   useEffect(() => {
     if (!isReady) return;
     void fetchHistory();
+    void checkLatestJob();
   }, [isReady]);
+
+  const checkLatestJob = async () => {
+    try {
+      const res = await fetch("/api/broadcast/status", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data?.ok && data.job && data.job.status === "running") {
+        setActiveJob(data.job);
+        setSending(true);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  // Faol fon broadcast jarayonini har 1.5 soniyada kuzatish
+  useEffect(() => {
+    if (!activeJob || activeJob.status !== "running") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/broadcast/status?jobId=${encodeURIComponent(activeJob.id)}`,
+          { cache: "no-store" }
+        );
+        if (cancelled || !res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data?.ok || !data.job) return;
+        const job = data.job as BroadcastJobStatus;
+        setActiveJob(job);
+        if (job.status === "completed") {
+          setSending(false);
+          setSendResult(job.result || job);
+          void fetchHistory();
+        } else if (job.status === "failed") {
+          setSending(false);
+          setError(job.error || "Xabar tarqatishda xatolik yuz berdi.");
+        }
+      } catch {
+        // vaqtinchalik tarmoq xatosi keyingi intervalda qayta uriniladi
+      }
+    };
+    const timer = setInterval(poll, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeJob?.id, activeJob?.status]);
 
   useEffect(() => {
     if (!showConfirmModal) return;
@@ -143,13 +208,14 @@ export default function BroadcastPage() {
       const res = await fetch("/api/broadcast", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(30000),
         body: JSON.stringify({
           target,
           selectedChatIds,
           message: messageText,
           imageUrl: imageUrl.trim() || undefined,
           buttons: buttons.length ? buttons : undefined,
+          async: true,
         }),
       });
 
@@ -160,17 +226,30 @@ export default function BroadcastPage() {
 
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
+        if (data.async && data.job) {
+          setActiveJob(data.job);
+          setMessageText("");
+          setImageUrl("");
+          setButtons([]);
+          if (data.job.status !== "running") {
+            setSending(false);
+            setSendResult(data.job.result || data.job);
+            void fetchHistory();
+          }
+          return;
+        }
         setSendResult(data.result);
         setMessageText("");
         setImageUrl("");
         setButtons([]);
+        setSending(false);
         void fetchHistory();
       } else {
         setError(data?.message || "Xabar tarqatishda xatolik yuz berdi.");
+        setSending(false);
       }
     } catch {
       setError("Server bilan bog'lanishda xatolik yuz berdi.");
-    } finally {
       setSending(false);
     }
   };
@@ -201,6 +280,55 @@ export default function BroadcastPage() {
           </div>
 
           {error && <div className="alert alert-danger" style={{ marginBottom: "1.5rem" }}>{error}</div>}
+
+          {activeJob && activeJob.status === "running" && (
+            <div
+              className="content-card"
+              style={{
+                marginBottom: "1.5rem",
+                padding: "1.1rem 1.25rem",
+                border: "1px solid var(--primary)",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+                <span style={{ fontWeight: 600 }}>📡 Xabarnoma fonda yuborilmoqda...</span>
+                <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                  {activeJob.processed} / {activeJob.totalTargets} (
+                  {activeJob.totalTargets > 0
+                    ? Math.min(100, Math.round((activeJob.processed / activeJob.totalTargets) * 100))
+                    : 100}
+                  %)
+                </span>
+              </div>
+              <div
+                style={{
+                  width: "100%",
+                  height: "10px",
+                  borderRadius: "999px",
+                  background: "rgba(148, 163, 184, 0.2)",
+                  overflow: "hidden",
+                  marginBottom: "0.5rem",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${
+                      activeJob.totalTargets > 0
+                        ? Math.min(100, Math.round((activeJob.processed / activeJob.totalTargets) * 100))
+                        : 100
+                    }%`,
+                    height: "100%",
+                    background: "linear-gradient(90deg, #3b82f6, #10b981)",
+                    transition: "width 0.3s ease",
+                  }}
+                />
+              </div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                ✅ Yetib bordi: <b style={{ color: "#34d399" }}>{activeJob.successful}</b> · ❌ Xato:{" "}
+                <b style={{ color: "#f87171" }}>{activeJob.failed}</b>
+              </div>
+            </div>
+          )}
 
           {sendResult && (
             <div className="alert alert-info" style={{ marginBottom: "1.5rem", background: "rgba(16, 185, 129, 0.15)", border: "1px solid #10b981" }}>

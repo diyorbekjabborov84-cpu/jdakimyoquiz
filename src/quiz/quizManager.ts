@@ -133,6 +133,15 @@ export interface PollAnswerData {
   optionIds: number[];
 }
 
+export interface MistakeRetryEntry {
+  token: string;
+  chatId: number;
+  userId: number;
+  sourceQuizId: string;
+  quiz: Quiz;
+  createdAt: number;
+}
+
 export class QuizManager {
   // Har bir chat_id uchun alohida faol sessiya
   private sessions = new Map<number, QuizSession>();
@@ -157,9 +166,13 @@ export class QuizManager {
   // finishQuiz taymer ichida xato bersa, qayta urinishlar soni (chatId bo'yicha)
   private finishRetryAttempts = new Map<number, number>();
   private pendingQuizzes = new Map<number, Quiz[]>();
+  // Shaxsiy chatda xato qilingan savollarni qayta yechish uchun vaqtinchalik xotira (2 soat, max 500)
+  private mistakeRetryStore = new Map<string, MistakeRetryEntry>();
   // Joriy savolni yuborgan Telegram API (shaxsiy chatda javobdan keyin darhol keyingi savolga o'tish uchun)
   private questionApis = new Map<number, TelegramApiSender>();
   public static readonly FINISH_RETRY_MAX_ATTEMPTS = 5;
+  public static readonly MISTAKE_RETRY_TTL_MS = 2 * 60 * 60 * 1000;
+  public static readonly MISTAKE_RETRY_MAX_ENTRIES = 500;
   /** Shaxsiy chatda javob berilgach, savol yopilishigacha kutish (to'g'ri javob va izohni ko'rish uchun). */
   public static PRIVATE_EARLY_ADVANCE_DELAY_MS = 1500;
   public static FINISH_RETRY_BASE_DELAY_MS = 5000;
@@ -327,6 +340,7 @@ export class QuizManager {
       version: s.version || 1,
       finalMessageSent: Boolean(s.finalMessageSent),
       sentChunksCount: Number(s.sentChunksCount || 0),
+      wrongQuestionIds: new Set<string>(Array.isArray(s.wrongQuestionIds) ? s.wrongQuestionIds : []),
       ...(status === "paused"
         ? {
             pausedAt:
@@ -456,6 +470,7 @@ export class QuizManager {
         currentQuestionAnswered: false,
         version: 1,
         finalMessageSent: false,
+        wrongQuestionIds: new Set<string>(),
       };
 
       this.sessions.set(chatId, session);
@@ -790,6 +805,8 @@ export class QuizManager {
       `[Quiz] ${questionNumber}/${totalQuestions}-savol yuborildi (chatId: ${chatId}, pollId: ${message.poll.id}, vaqt: ${q.timeLimitSeconds}s)`
     );
 
+    // Eski yopilgan poll dedup kalitlarini tozalaymiz (katta 50 savollik guruh testlarida hujjat hajmi oshmasligi uchun)
+    session.answeredUsers.clear();
     session.currentQuestionAnswered = false;
     session.currentPollId = message.poll.id;
     session.currentPollMessageId = message.message_id;
@@ -846,6 +863,13 @@ export class QuizManager {
     // Savolga hech kim javob bermaganligini tekshirish
     if (!session.currentQuestionAnswered) {
       session.consecutiveUnansweredCount = (session.consecutiveUnansweredCount || 0) + 1;
+      if (chatId > 0) {
+        const missedQ = session.quiz.questions[session.currentQuestionIndex];
+        if (missedQ) {
+          if (!session.wrongQuestionIds) session.wrongQuestionIds = new Set<string>();
+          session.wrongQuestionIds.add(missedQ.id);
+        }
+      }
       console.log(
         `[Quiz] Chat ${chatId} da ketma-ket javobsiz savol (#${session.consecutiveUnansweredCount}): ${session.currentQuestionIndex + 1}-savol`
       );
@@ -940,6 +964,15 @@ export class QuizManager {
 
       // To'g'riligini tekshirish
       const isCorrect = answer.optionIds.includes(pollInfo.correctOptionId);
+      const answeredQuestion = session.quiz.questions[pollInfo.questionIndex];
+      const shouldTrackWrong =
+        pollInfo.chatId > 0 && !isCorrect && Boolean(answeredQuestion?.id);
+      const hadWrongBefore =
+        shouldTrackWrong && Boolean(session.wrongQuestionIds?.has(answeredQuestion!.id));
+      if (shouldTrackWrong && answeredQuestion) {
+        if (!session.wrongQuestionIds) session.wrongQuestionIds = new Set<string>();
+        session.wrongQuestionIds.add(answeredQuestion.id);
+      }
 
       let participant = existingParticipant;
       if (!participant) {
@@ -968,6 +1001,9 @@ export class QuizManager {
       } catch (saveErr) {
         // ROLLBACK: DB yozuvi xato bersa, xotira holatini to'liq avvalgi holatga qaytaramiz!
         session.answeredUsers.delete(dedupKey);
+        if (shouldTrackWrong && !hadWrongBefore && answeredQuestion) {
+          session.wrongQuestionIds?.delete(answeredQuestion.id);
+        }
         session.consecutiveUnansweredCount = prevConsecutiveUnanswered;
         session.currentQuestionAnswered = prevCurrentQuestionAnswered;
         session.version = prevVersion;
@@ -1092,7 +1128,7 @@ export class QuizManager {
             await batch.commit();
           }
 
-          if (resultsCol === FIRESTORE_COLLECTIONS.RESULTS) {
+          if (resultsCol === FIRESTORE_COLLECTIONS.RESULTS && !session.quiz.isMistakeRetry) {
             try {
               await recordSessionProgressToFirestore(firestore, session, leaderboard, nowIso);
             } catch (progressErr) {
@@ -1338,6 +1374,20 @@ export class QuizManager {
           },
         ],
       ];
+      if (chatId > 0 && session.wrongQuestionIds && session.wrongQuestionIds.size > 0) {
+        const wrongQuestions = session.quiz.questions.filter((q) =>
+          session.wrongQuestionIds!.has(q.id)
+        );
+        if (wrongQuestions.length > 0) {
+          const retryToken = this.storeMistakeRetry(chatId, session.quiz, wrongQuestions);
+          inlineKeyboard.unshift([
+            {
+              text: `🔁 Xatolarimni qayta yechish (${wrongQuestions.length} ta)`,
+              callback_data: `retry_wrong_${retryToken}`,
+            },
+          ]);
+        }
+      }
       if (isKursQuiz && chatId > 0) {
         inlineKeyboard.push([
           {
@@ -1396,6 +1446,7 @@ export class QuizManager {
     this.clearSessionTimer(session);
     this.finishRetryAttempts.delete(chatId);
     this.closePoll(session.currentPollId);
+    const hadQueued = (this.pendingQuizzes.get(chatId)?.length ?? 0) > 0;
     session.status = "stopped";
     session.version += 1;
     this.chatLocks.add(chatId);
@@ -1406,6 +1457,7 @@ export class QuizManager {
       this.questionApis.delete(chatId);
     } catch (err) {
       session.status = "paused";
+      session.pausedAt = Date.now();
       throw err;
     } finally {
       this.chatLocks.delete(chatId);
@@ -1420,10 +1472,67 @@ export class QuizManager {
     }
 
     if (api) {
-      await api.sendMessage(chatId, "🛑 <b>Test to‘xtatildi. Navbat tozalandi.</b>", { parse_mode: "HTML" });
+      const stopMsg = hadQueued
+        ? "🛑 <b>Test to‘xtatildi. Navbat tozalandi.</b>"
+        : "🛑 <b>Test to‘xtatildi.</b>";
+      await api.sendMessage(chatId, stopMsg, { parse_mode: "HTML" });
     }
 
     return true;
+  }
+
+  private pruneMistakeRetryStore(now = Date.now()): void {
+    for (const [token, entry] of this.mistakeRetryStore.entries()) {
+      if (now - entry.createdAt > QuizManager.MISTAKE_RETRY_TTL_MS) {
+        this.mistakeRetryStore.delete(token);
+      }
+    }
+    while (this.mistakeRetryStore.size >= QuizManager.MISTAKE_RETRY_MAX_ENTRIES) {
+      const oldest = this.mistakeRetryStore.keys().next().value;
+      if (oldest === undefined) break;
+      this.mistakeRetryStore.delete(oldest);
+    }
+  }
+
+  private storeMistakeRetry(
+    chatId: number,
+    sourceQuiz: Quiz,
+    wrongQuestions: Quiz["questions"]
+  ): string {
+    const now = Date.now();
+    this.pruneMistakeRetryStore(now);
+    const token = `rw_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const cleanTitle = sourceQuiz.title.replace(/\s*\(Xatolar ustida ishlash\)$/, "");
+    const retryQuiz: Quiz = {
+      ...sourceQuiz,
+      title: `${cleanTitle} (Xatolar ustida ishlash)`,
+      description: `🔁 Avvalgi urinishda xato yoki javobsiz qolgan ${wrongQuestions.length} ta savol`,
+      shuffle: true,
+      isMistakeRetry: true,
+      questions: wrongQuestions.map((q) => ({
+        ...q,
+        options: [...q.options],
+      })),
+    };
+    this.mistakeRetryStore.set(token, {
+      token,
+      chatId,
+      userId: chatId,
+      sourceQuizId: sourceQuiz.id,
+      quiz: retryQuiz,
+      createdAt: now,
+    });
+    return token;
+  }
+
+  public getMistakeRetryEntry(token: string): MistakeRetryEntry | undefined {
+    const entry = this.mistakeRetryStore.get(token);
+    if (!entry) return undefined;
+    if (Date.now() - entry.createdAt > QuizManager.MISTAKE_RETRY_TTL_MS) {
+      this.mistakeRetryStore.delete(token);
+      return undefined;
+    }
+    return entry;
   }
 
   /**

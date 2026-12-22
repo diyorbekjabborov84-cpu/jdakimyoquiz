@@ -123,9 +123,13 @@ export interface KursTrackSummary {
 
 const VALID_ANSWERS = ["A", "B", "C", "D"] as const;
 const MAX_EXPLANATION_LENGTH = 200;
+export const KURS_AUTO_REFRESH_TTL_MS = 15 * 60 * 1000;
 
 let loadedItemsByQuizId = new Map<string, LoadedKursLesson>();
 let lastLoadedAt: string | null = null;
+let lastLoadedFromFirestoreMs = 0;
+let reloadInFlight: Promise<{ lessonsCount: number; quizzesCount: number }> | null = null;
+let autoRefreshTimer: NodeJS.Timeout | null = null;
 
 export function parseKursDarsNumberFromQuizId(rawId: string): number | null {
   const parsed = parseKursQuizId(rawId);
@@ -669,6 +673,10 @@ export async function loadKursDarslarFromFirestore(): Promise<{
   lessonsCount: number;
   quizzesCount: number;
 }> {
+  if (reloadInFlight) {
+    return reloadInFlight;
+  }
+
   const db = getFirestoreDb();
   if (!db) {
     return {
@@ -677,40 +685,76 @@ export async function loadKursDarslarFromFirestore(): Promise<{
     };
   }
 
-  const snap = await db.collection(FIRESTORE_COLLECTIONS.KURS_LESSONS).get();
-  const rawList: RawKursDars[] = [];
+  reloadInFlight = (async () => {
+    const snap = await db.collection(FIRESTORE_COLLECTIONS.KURS_LESSONS).get();
+    const rawList: RawKursDars[] = [];
 
-  for (const doc of snap.docs) {
-    const data = doc.data();
-    if (!data || typeof data.dars !== "number" || typeof data.mavzu !== "string") {
-      continue;
+    for (const doc of snap.docs) {
+      const data = doc.data();
+      if (!data || typeof data.dars !== "number" || typeof data.mavzu !== "string") {
+        continue;
+      }
+      const trackId: KursTrackId = isValidKursTrackId(data.trackId) ? data.trackId : "k0_ch1";
+      const tur: KursContentType = isValidKursContentType(data.tur) ? data.tur : "dars";
+      rawList.push({
+        dars: data.dars,
+        trackId,
+        tur,
+        mavzu: data.mavzu,
+        papka: typeof data.papka === "string" ? data.papka : undefined,
+        faol: typeof data.faol === "boolean" ? data.faol : true,
+        otishChegarasiFoiz:
+          typeof data.otishChegarasiFoiz === "number" ? data.otishChegarasiFoiz : undefined,
+        testlar: Array.isArray(data.testlar) ? data.testlar : [],
+        mashqlar: normalizeKursMashqlar(data.mashqlar, data.dars),
+        updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : undefined,
+      });
     }
-    const trackId: KursTrackId = isValidKursTrackId(data.trackId) ? data.trackId : "k0_ch1";
-    const tur: KursContentType = isValidKursContentType(data.tur) ? data.tur : "dars";
-    rawList.push({
-      dars: data.dars,
-      trackId,
-      tur,
-      mavzu: data.mavzu,
-      papka: typeof data.papka === "string" ? data.papka : undefined,
-      faol: typeof data.faol === "boolean" ? data.faol : true,
-      otishChegarasiFoiz:
-        typeof data.otishChegarasiFoiz === "number" ? data.otishChegarasiFoiz : undefined,
-      testlar: Array.isArray(data.testlar) ? data.testlar : [],
-      mashqlar: normalizeKursMashqlar(data.mashqlar, data.dars),
-      updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : undefined,
-    });
-  }
 
-  populateKursMemory(rawList);
-  const quizzesCount = getKursQuizzes().length;
-  console.log(
-    `[KursRepository] Firestore'dan ${loadedItemsByQuizId.size} ta dars (${quizzesCount} ta faol test) xotiraga yuklandi.`
-  );
-  return {
-    lessonsCount: loadedItemsByQuizId.size,
-    quizzesCount,
-  };
+    populateKursMemory(rawList);
+    lastLoadedFromFirestoreMs = Date.now();
+    const quizzesCount = getKursQuizzes().length;
+    console.log(
+      `[KursRepository] Firestore'dan ${loadedItemsByQuizId.size} ta dars (${quizzesCount} ta faol test) xotiraga yuklandi.`
+    );
+    return {
+      lessonsCount: loadedItemsByQuizId.size,
+      quizzesCount,
+    };
+  })().finally(() => {
+    reloadInFlight = null;
+  });
+
+  return reloadInFlight;
+}
+
+export function startKursAutoRefreshTimer(intervalMs = KURS_AUTO_REFRESH_TTL_MS): void {
+  stopKursAutoRefreshTimer();
+  const safeInterval = Math.max(1000, Math.floor(intervalMs));
+  autoRefreshTimer = setInterval(() => {
+    if (!getFirestoreDb()) return;
+    void loadKursDarslarFromFirestore().catch((err) => {
+      console.warn("[KursRepository] Avtomatik kesh yangilashda xatolik:", err);
+    });
+  }, safeInterval);
+  if (typeof autoRefreshTimer.unref === "function") {
+    autoRefreshTimer.unref();
+  }
+}
+
+export function stopKursAutoRefreshTimer(): void {
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+}
+
+export function isKursAutoRefreshActive(): boolean {
+  return autoRefreshTimer !== null;
+}
+
+export function getKursLastLoadedFromFirestoreMs(): number {
+  return lastLoadedFromFirestoreMs;
 }
 
 export async function reloadKursDarslar(): Promise<{
@@ -842,7 +886,10 @@ export async function getKursDarslarAdminMeta(filter?: {
   lastLoadedAt: string | null;
   tracksSummary: KursTrackSummary[];
 }> {
-  if (loadedItemsByQuizId.size === 0 && getFirestoreDb()) {
+  const isCacheStale =
+    lastLoadedFromFirestoreMs > 0 &&
+    Date.now() - lastLoadedFromFirestoreMs > KURS_AUTO_REFRESH_TTL_MS;
+  if ((loadedItemsByQuizId.size === 0 || isCacheStale) && getFirestoreDb()) {
     try {
       await loadKursDarslarFromFirestore();
     } catch (err) {
@@ -993,6 +1040,9 @@ export async function updateKursLessonConfig(
 }
 
 export function clearKursDarslarForTest(): void {
+  stopKursAutoRefreshTimer();
   loadedItemsByQuizId.clear();
   lastLoadedAt = null;
+  lastLoadedFromFirestoreMs = 0;
+  reloadInFlight = null;
 }

@@ -19,7 +19,11 @@ import {
   BroadcastInProgressError,
   executeBroadcast,
   getBroadcastHistory,
+  getBroadcastJobStatus,
+  isBroadcastRunning,
+  startBackgroundBroadcast,
 } from "./broadcastService.js";
+import { FIRESTORE_COLLECTIONS, getFirestoreDb } from "../firebase/firestore.js";
 import { getQuizResultsList, getSessionLeaderboard } from "./resultsService.js";
 import { getAuditLogs, recordAuditLog } from "./auditService.js";
 import {
@@ -994,18 +998,21 @@ export function createAdminRouter(
     try {
       const adminSession = (req as any).adminSession;
       const adminUser = adminSession?.username || adminSession?.adminId || "admin";
+      const broadcastPayload = {
+        target: body.target,
+        selectedChatIds: body.selectedChatIds,
+        message: body.message.trim(),
+        imageUrl: body.imageUrl,
+        buttons: body.buttons,
+        adminUser,
+      };
 
-      const result = await executeBroadcast(
-        {
-          target: body.target,
-          selectedChatIds: body.selectedChatIds,
-          message: body.message.trim(),
-          imageUrl: body.imageUrl,
-          buttons: body.buttons,
-          adminUser,
-        },
-        telegramApi
-      );
+      if (body.async === true) {
+        const job = await startBackgroundBroadcast(broadcastPayload, telegramApi);
+        return res.status(202).json({ ok: true, async: true, job });
+      }
+
+      const result = await executeBroadcast(broadcastPayload, telegramApi);
 
       return res.status(200).json({ ok: true, result });
     } catch (err: any) {
@@ -1023,6 +1030,136 @@ export function createAdminRouter(
       });
     }
   });
+
+  // 5.1. Fon (async) xabarnoma holatini kuzatish
+  const handleBroadcastStatus = (req: Request, res: Response) => {
+    const rawJobId =
+      typeof req.params.jobId === "string" && req.params.jobId.trim()
+        ? req.params.jobId.trim()
+        : typeof req.query.jobId === "string" && req.query.jobId.trim()
+        ? req.query.jobId.trim()
+        : undefined;
+    const job = getBroadcastJobStatus(rawJobId);
+    if (rawJobId && !job) {
+      return res.status(404).json({
+        ok: false,
+        error: "JOB_NOT_FOUND",
+        message: "Ushbu xabarnoma jarayoni topilmadi.",
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      running: isBroadcastRunning(),
+      job,
+    });
+  };
+  router.get("/admin/broadcast/status", requireAdminAuth, handleBroadcastStatus);
+  router.get("/admin/broadcast/status/:jobId", requireAdminAuth, handleBroadcastStatus);
+
+  // 5.2. Jonli (faol / pauzadagi) test sessiyalarini kuzatish va masofadan to'xtatish
+  router.get("/admin/live-sessions", requireAdminAuth, async (_req: Request, res: Response) => {
+    try {
+      const raw = quizManager.getActiveSessionsOverview();
+      const db = getFirestoreDb();
+      const titleMap = new Map<number, string>();
+
+      if (db && raw.length > 0) {
+        await Promise.all(
+          raw.map(async (s) => {
+            try {
+              const col =
+                s.chatId < 0 ? FIRESTORE_COLLECTIONS.GROUPS : FIRESTORE_COLLECTIONS.USERS;
+              const snap = await db.collection(col).doc(String(s.chatId)).get();
+              if (!snap.exists) return;
+              const data = snap.data() as Record<string, any> | undefined;
+              if (!data) return;
+              if (s.chatId < 0 && typeof data.title === "string" && data.title.trim()) {
+                titleMap.set(s.chatId, data.title.trim());
+              } else if (s.chatId > 0) {
+                const name = [data.firstName, data.lastName]
+                  .filter((v) => typeof v === "string" && v.trim())
+                  .join(" ")
+                  .trim();
+                const label = name || (data.username ? `@${data.username}` : "");
+                if (label) titleMap.set(s.chatId, label);
+              }
+            } catch {
+              // ignore individual lookup errors
+            }
+          })
+        );
+      }
+
+      const sessions = raw.map((s) => ({
+        ...s,
+        chatTitle: titleMap.get(s.chatId) ?? null,
+      }));
+
+      return res.status(200).json({
+        ok: true,
+        count: sessions.length,
+        sessions,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: "LIVE_SESSIONS_FETCH_FAILED",
+        message: err?.message || "Jonli sessiyalarni olishda xatolik yuz berdi.",
+      });
+    }
+  });
+
+  router.post(
+    "/admin/live-sessions/:chatId/stop",
+    requireAdminAuth,
+    async (req: Request, res: Response) => {
+      const chatId = Number(req.params.chatId);
+      if (!Number.isInteger(chatId) || chatId === 0) {
+        return res.status(400).json({
+          ok: false,
+          error: "INVALID_CHAT_ID",
+          message: "chatId noldan farqli butun son bo'lishi kerak.",
+        });
+      }
+
+      const expectedSessionId =
+        typeof req.body?.sessionId === "string" && req.body.sessionId.trim()
+          ? req.body.sessionId.trim()
+          : undefined;
+
+      try {
+        const stopped = await quizManager.stopQuiz(chatId, telegramApi, expectedSessionId);
+        if (!stopped) {
+          return res.status(404).json({
+            ok: false,
+            error: "SESSION_NOT_FOUND",
+            message: "Ushbu chatda faol test topilmadi yoki allaqachon yakunlangan.",
+          });
+        }
+
+        const adminSession = (req as any).adminSession;
+        const adminName = adminSession?.username || adminSession?.adminId || "admin";
+        await recordAuditLog({
+          admin: adminName,
+          action: "ADMIN_LIVE_SESSION_STOP",
+          details: {
+            chatId,
+            sessionId: expectedSessionId || null,
+          },
+          ip: req.ip,
+        });
+
+        return res.status(200).json({ ok: true, chatId, stopped: true });
+      } catch (err: any) {
+        return res.status(500).json({
+          ok: false,
+          error: "LIVE_SESSION_STOP_FAILED",
+          message: err?.message || "Testni to'xtatishda xatolik yuz berdi.",
+        });
+      }
+    }
+  );
 
   // 6. Xabarnomalar tarixi
   router.get("/admin/broadcast/history", requireAdminAuth, async (_req: Request, res: Response) => {

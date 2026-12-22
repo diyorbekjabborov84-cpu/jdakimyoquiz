@@ -30,8 +30,26 @@ export interface BroadcastHistoryItem {
   createdAt: number;
 }
 
-// In-memory zaxira tarix
+export interface BroadcastJobStatus {
+  id: string;
+  status: "running" | "completed" | "failed";
+  target: BroadcastRequest["target"];
+  totalTargets: number;
+  processed: number;
+  successful: number;
+  failed: number;
+  admin: string;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  result?: BroadcastHistoryItem;
+}
+
+// In-memory zaxira tarix va fon vazifalari holati
 const inMemoryHistory: BroadcastHistoryItem[] = [];
+const broadcastJobs = new Map<string, BroadcastJobStatus>();
+const MAX_BROADCAST_JOBS = 30;
+let latestBroadcastJobId: string | null = null;
 let broadcastInProgress = false;
 
 export class BroadcastInProgressError extends Error {
@@ -43,6 +61,18 @@ export class BroadcastInProgressError extends Error {
 
 export function isBroadcastRunning(): boolean {
   return broadcastInProgress;
+}
+
+export function getBroadcastJobStatus(jobId?: string): BroadcastJobStatus | null {
+  const targetId = jobId || latestBroadcastJobId;
+  if (!targetId) return null;
+  const job = broadcastJobs.get(targetId);
+  return job ? { ...job } : null;
+}
+
+export function resetBroadcastJobsForTest(): void {
+  broadcastJobs.clear();
+  latestBroadcastJobId = null;
 }
 
 /**
@@ -127,7 +157,7 @@ export async function resolveBroadcastTargets(
 }
 
 /**
- * Telegram API orqali xavfsiz va navbatli broadcast bajarish
+ * Telegram API orqali xavfsiz va navbatli broadcast bajarish (sinxron)
  */
 export async function executeBroadcast(
   req: BroadcastRequest,
@@ -138,25 +168,103 @@ export async function executeBroadcast(
   }
   broadcastInProgress = true;
   try {
-    return await executeBroadcastInternal(req, telegramApi);
+    const chatIds = await resolveBroadcastTargets(req.target, req.selectedChatIds);
+    return await executeBroadcastInternal(req, telegramApi, chatIds);
   } finally {
     broadcastInProgress = false;
   }
 }
 
-async function executeBroadcastInternal(
+/**
+ * Katta auditoriyalar uchun bloklamaydigan fon (background) broadcast ishga tushirish.
+ * Darhol job holatini qaytaradi; yuborish fonda davom etadi va status endpointidan kuzatiladi.
+ */
+export async function startBackgroundBroadcast(
   req: BroadcastRequest,
   telegramApi: any
+): Promise<BroadcastJobStatus> {
+  if (broadcastInProgress) {
+    throw new BroadcastInProgressError();
+  }
+  broadcastInProgress = true;
+
+  let chatIds: number[];
+  try {
+    chatIds = await resolveBroadcastTargets(req.target, req.selectedChatIds);
+  } catch (err) {
+    broadcastInProgress = false;
+    throw err;
+  }
+
+  const now = Date.now();
+  const jobId = `bc_${now}_${Math.random().toString(36).substring(2, 7)}`;
+  const admin = req.adminUser || "admin";
+  const job: BroadcastJobStatus = {
+    id: jobId,
+    status: "running",
+    target: req.target,
+    totalTargets: chatIds.length,
+    processed: 0,
+    successful: 0,
+    failed: 0,
+    admin,
+    startedAt: new Date(now).toISOString(),
+  };
+
+  while (broadcastJobs.size >= MAX_BROADCAST_JOBS) {
+    const oldestKey = broadcastJobs.keys().next().value;
+    if (!oldestKey) break;
+    broadcastJobs.delete(oldestKey);
+  }
+  broadcastJobs.set(jobId, job);
+  latestBroadcastJobId = jobId;
+
+  void (async () => {
+    try {
+      const result = await executeBroadcastInternal(
+        req,
+        telegramApi,
+        chatIds,
+        jobId,
+        (processed, successful, failed) => {
+          job.processed = processed;
+          job.successful = successful;
+          job.failed = failed;
+        }
+      );
+      job.processed = result.totalTargets;
+      job.successful = result.successful;
+      job.failed = result.failed;
+      job.status = "completed";
+      job.finishedAt = new Date().toISOString();
+      job.result = result;
+    } catch (err: any) {
+      job.status = "failed";
+      job.finishedAt = new Date().toISOString();
+      job.error = err?.message || "Xabarnoma yuborishda kutilmagan xatolik yuz berdi.";
+      console.error(`[Broadcast] Fon vazifasi (${jobId}) xatolik bilan tugadi:`, err);
+    } finally {
+      broadcastInProgress = false;
+    }
+  })();
+
+  return { ...job };
+}
+
+async function executeBroadcastInternal(
+  req: BroadcastRequest,
+  telegramApi: any,
+  chatIds: number[],
+  forcedId?: string,
+  onProgress?: (processed: number, successful: number, failed: number) => void
 ): Promise<BroadcastHistoryItem> {
   const admin = req.adminUser || "admin";
   const now = Date.now();
   const sentAt = new Date(now).toISOString();
 
-  // 1. Manzillarni aniqlash va takrorlanishdan tozalash
-  const chatIds = await resolveBroadcastTargets(req.target, req.selectedChatIds);
-
   let successful = 0;
   let failed = 0;
+  let processed = 0;
 
   // 2. Inline klaviatura tayyorlash (yaroqsiz yoki xavfli URL larni filtrlaymiz)
   const validButtons = (req.buttons || [])
@@ -207,6 +315,8 @@ async function executeBroadcastInternal(
               });
             }
             successful++;
+            processed++;
+            onProgress?.(processed, successful, failed);
             await new Promise((r) => setTimeout(r, 45));
             continue;
           } catch {
@@ -237,17 +347,22 @@ async function executeBroadcastInternal(
         }
       }
 
+      processed++;
+      onProgress?.(processed, successful, failed);
+
       // Xavfsiz oraliq (Telegram 30 msgs/sec cheklovidan past)
       await new Promise((r) => setTimeout(r, 45));
     }
   } else if (!telegramApi) {
     // Mock rejim (testlarda yoki api bo'lmaganda)
     successful = chatIds.length;
+    processed = chatIds.length;
+    onProgress?.(processed, successful, failed);
   }
 
   // 4. Tarixga yozish
   const historyItem: BroadcastHistoryItem = {
-    id: `bc_${now}_${Math.random().toString(36).substring(2, 7)}`,
+    id: forcedId || `bc_${now}_${Math.random().toString(36).substring(2, 7)}`,
     target: req.target,
     message: req.message,
     imageUrl: req.imageUrl || undefined,

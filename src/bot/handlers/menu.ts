@@ -1,5 +1,6 @@
 import { Context } from "grammy";
-import { allQuizzes } from "../../quiz/questions.js";
+import { allQuizzes, getQuizById } from "../../quiz/questions.js";
+import { Quiz } from "../../quiz/types.js";
 import { escapeHtml } from "../../quiz/quizManager.js";
 import {
   formatKursQuizId,
@@ -612,6 +613,57 @@ export function buildAsosiyMenuPayload(options?: {
   };
 }
 
+export const QUICK_QUIZ_THRESHOLD = 30;
+export const QUICK_QUIZ_COUNT = 20;
+
+export function buildAsosiyQuizConfirmPayload(
+  quiz: Quiz,
+  options?: { hasKursAccess?: boolean; backBolim?: string; backPage?: number }
+): MenuMessagePayload {
+  const backBolim = options?.backBolim || quiz.bolim || "boshqalar";
+  const backPage = Math.max(0, options?.backPage ?? 0);
+  const timeSec = quiz.questions[0]?.timeLimitSeconds || 20;
+  const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
+
+  if (quiz.questions.length >= QUICK_QUIZ_THRESHOLD) {
+    keyboard.push([
+      {
+        text: `⚡ Tezkor mashq (${QUICK_QUIZ_COUNT} ta savol)`,
+        callback_data: `m:a:go:${quiz.id}:${QUICK_QUIZ_COUNT}`,
+      },
+    ]);
+    keyboard.push([
+      {
+        text: `📘 To‘liq test (${quiz.questions.length} ta savol)`,
+        callback_data: `m:a:go:${quiz.id}:all`,
+      },
+    ]);
+  } else {
+    keyboard.push([
+      {
+        text: `▶️ Boshlash (${quiz.questions.length} ta savol)`,
+        callback_data: `m:a:go:${quiz.id}:all`,
+      },
+    ]);
+  }
+
+  keyboard.push([{ text: "⬅️ Orqaga", callback_data: `m:a:cat:${backBolim}:${backPage}` }]);
+  if (options?.hasKursAccess) {
+    keyboard.push([{ text: "⬅️ Kurs testlariga qaytish", callback_data: "m:k:home" }]);
+  }
+
+  const text =
+    `🧪 <b>${escapeHtml(quiz.title)}</b>\n\n` +
+    `📝 ${escapeHtml(quiz.description)}\n` +
+    `❓ Jami savollar: <b>${quiz.questions.length} ta</b> · ⏱ Har biriga: <b>${timeSec} soniya</b>\n\n` +
+    `Qaysi rejimda yechmoqchisiz?`;
+
+  return {
+    text,
+    reply_markup: { inline_keyboard: keyboard },
+  };
+}
+
 export function buildAsosiyCategoryQuizzesPayload(
   bolim: string,
   page = 0,
@@ -626,10 +678,11 @@ export function buildAsosiyCategoryQuizzesPayload(
   for (const quiz of slice) {
     const rawLabel = `${quiz.title} (${quiz.questions.length})`;
     const label = rawLabel.length > 60 ? `${rawLabel.slice(0, 57)}...` : rawLabel;
+    const isLarge = quiz.questions.length >= QUICK_QUIZ_THRESHOLD;
     keyboard.push([
       {
         text: label,
-        callback_data: `m:a:run:${quiz.id}`,
+        callback_data: isLarge ? `m:a:itm:${quiz.id}:${safePage}` : `m:a:run:${quiz.id}`,
       },
     ]);
   }
@@ -1110,6 +1163,60 @@ export async function handleMenuCallback(ctx: Context): Promise<void> {
 
   // Avval yuborilgan asosiy menyu va admin e'lon tugmalari
   const isPrivatePublicVip = ctx.chat?.type === "private" && Boolean(shell.hasPublicPrivateAccess);
+
+  if (data.startsWith("m:a:itm:")) {
+    if (!isPrivatePublicVip && shell.shell !== "asosiy") {
+      await ctx.answerCallbackQuery({
+        text: "⚠️ Bu test faqat ommaviy (asosiy) guruhlar uchun.",
+        show_alert: true,
+      });
+      return;
+    }
+    if (ctx.chat?.type === "private" && !isPrivatePublicVip) {
+      await replyPrivateNotParticipant(ctx, "not_participant");
+      return;
+    }
+    const parts = data.slice("m:a:itm:".length).split(":");
+    const quizId = parts[0] || "";
+    const backPage = Math.max(0, Number(parts[1] ?? 0) || 0);
+    const quiz = getQuizById(quizId);
+    if (!quiz) {
+      await ctx.answerCallbackQuery({
+        text: "❌ Bunday test topilmadi.",
+        show_alert: true,
+      });
+      return;
+    }
+    await editOrReplyMenu(
+      ctx,
+      buildAsosiyQuizConfirmPayload(quiz, {
+        hasKursAccess: shell.shell === "kurs",
+        backBolim: quiz.bolim || "boshqalar",
+        backPage,
+      })
+    );
+    return;
+  }
+
+  if (data.startsWith("m:a:go:")) {
+    if (shell.shell === "asosiy" || isPrivatePublicVip) {
+      const parts = data.slice("m:a:go:".length).split(":");
+      const quizId = parts[0] || "";
+      const modeRaw = parts[1] || "all";
+      const parsedLimit = modeRaw === "all" ? undefined : parseInt(modeRaw, 10);
+      const questionLimit =
+        parsedLimit !== undefined && Number.isInteger(parsedLimit) && parsedLimit >= 5
+          ? parsedLimit
+          : undefined;
+      await startQuizById(ctx, quizId, { fromCallback: true, questionLimit });
+    } else {
+      await ctx.answerCallbackQuery({
+        text: "⚠️ Bu test faqat ommaviy (asosiy) guruhlar uchun.",
+        show_alert: true,
+      });
+    }
+    return;
+  }
 
   if (data.startsWith("m:a:run:")) {
     if (shell.shell === "asosiy" || isPrivatePublicVip) {
