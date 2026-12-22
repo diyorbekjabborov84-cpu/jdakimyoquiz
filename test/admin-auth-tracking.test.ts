@@ -683,7 +683,7 @@ async function runAdminTests() {
   // 6. Mavjud Barcha Quizlar Butunligi
   // -------------------------------------------------------------
   console.log("\n6. Mavjud barcha quizlar butunligi tekshiruvi...");
-  assert.strictEqual(allQuizzes.length, 67);
+  assert.strictEqual(allQuizzes.length, 73);
   assert.ok(allQuizzes.some((q) => q.id === "AK1"));
   assert.ok(allQuizzes.some((q) => q.id === "D1"));
   assert.ok(allQuizzes.some((q) => q.id === "D6"));
@@ -696,7 +696,9 @@ async function runAdminTests() {
   assert.ok(allQuizzes.some((q) => q.id === "KK4_1"));
   assert.ok(allQuizzes.some((q) => q.id === "KK5_1"));
   assert.ok(allQuizzes.some((q) => q.id === "I4_1"));
-  console.log("  ✅ Barcha quizlar (jumladan D1, D6, AK1, KK4, KK5, I4, T1-T9) va ularning savollari to'liq butun");
+  assert.ok(allQuizzes.some((q) => q.id === "OK1"));
+  assert.ok(allQuizzes.some((q) => q.id === "OK6"));
+  console.log("  ✅ Barcha quizlar (jumladan D1, D6, AK1, KK4, KK5, I4, OK1-OK6, T1-T9) va ularning savollari to'liq butun");
 
   console.log("\n==================================================================");
   console.log("🎉 BARCHA QIDIRUV VA SAHIFALASH TESTLARI 100% MUVAFFAQIYATLI O'TDI!");

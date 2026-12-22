@@ -228,7 +228,7 @@ export default function UsersPage() {
 
       setNotice(
         payload.enabled
-          ? `✅ ID ${idStr} uchun 67 ta ommaviy testga shaxsiy ruxsat berildi.`
+          ? `✅ ID ${idStr} uchun barcha ommaviy testlarga shaxsiy ruxsat berildi.`
           : `🔒 ID ${idStr} uchun maxsus shaxsiy ruxsat bekor qilindi.`
       );
       await fetchUsers(searchTerm, vipOnly, null);
@@ -320,7 +320,7 @@ export default function UsersPage() {
                 🌟 Maxsus shaxsiy ruxsat (Ommaviy testlar uchun)
               </h3>
               <p style={{ fontSize: "0.82rem", color: "var(--text-secondary)", margin: 0 }}>
-                Tanlangan foydalanuvchiga botning shaxsiy chatida barcha ommaviy fan/bo‘lim testlarini (67 ta)
+                Tanlangan foydalanuvchiga botning shaxsiy chatida barcha ommaviy fan/bo‘lim testlarini
                 yechish huquqini beradi. Yopiq kurs darslari alohida himoyalanganligicha qoladi.
               </p>
             </div>
@@ -446,7 +446,7 @@ export default function UsersPage() {
                     <th>Telegram ID</th>
                     <th>Username</th>
                     <th>Shaxsiy Chat</th>
-                    <th>Maxsus ruxsat (67 test)</th>
+                    <th>Maxsus ruxsat (Ommaviy)</th>
                     <th>Oxirgi Faollik</th>
                   </tr>
                 </thead>
@@ -609,7 +609,7 @@ export default function UsersPage() {
               <b>
                 {grantModalUser.firstName} {grantModalUser.lastName || ""}
               </b>{" "}
-              (<code>{grantModalUser.userId}</code>) uchun 67 ta ommaviy testni shaxsiy chatda yechish muddatini tanlang:
+              (<code>{grantModalUser.userId}</code>) uchun barcha ommaviy testlarni shaxsiy chatda yechish muddatini tanlang:
             </p>
 
             <select

@@ -271,6 +271,15 @@ import {
   t8Quiz,
   t9Quiz,
 } from "./tQuestions.js";
+import {
+  ok1Quiz,
+  ok2Quiz,
+  ok3Quiz,
+  ok4Quiz,
+  ok5Quiz,
+  ok6Quiz,
+  allOkQuizzes,
+} from "./okQuestions.js";
 
 export {
   kk1Quiz1,
@@ -325,6 +334,13 @@ export {
   t7Quiz,
   t8Quiz,
   t9Quiz,
+  ok1Quiz,
+  ok2Quiz,
+  ok3Quiz,
+  ok4Quiz,
+  ok5Quiz,
+  ok6Quiz,
+  allOkQuizzes,
 };
 
 // Barcha mavjud quizlar ro'yxati (o'zgarmas ID lar bilan)
@@ -340,6 +356,7 @@ export const allQuizzes: Quiz[] = [
   ...allKk5Quizzes,
   ...allI3Quizzes,
   ...allI4Quizzes,
+  ...allOkQuizzes,
   ...allRussianQuizzes,
   ak1Quiz,
   d1Quiz,
@@ -560,6 +577,11 @@ export function getQuizById(id: string): Quiz | undefined {
   if (normalized === "t7" || normalized === "t_7" || normalized === "t-7") return t7Quiz;
   if (normalized === "t8" || normalized === "t_8" || normalized === "t-8") return t8Quiz;
   if (normalized === "t9" || normalized === "t_9" || normalized === "t-9") return t9Quiz;
+
+  const okMatch = normalized.match(/^ok[-_]?([1-6])$/);
+  if (okMatch) {
+    return allOkQuizzes[Number(okMatch[1]) - 1];
+  }
 
   return undefined;
 }

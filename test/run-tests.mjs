@@ -29,6 +29,7 @@ const allTestFiles = [
   "d6-quiz.test.ts",
   "dh-quiz.test.ts",
   "t-quiz.test.ts",
+  "ok-quiz.test.ts",
   "group-size.test.ts",
   "group-registry.test.ts",
   "admin-modules.test.ts",
