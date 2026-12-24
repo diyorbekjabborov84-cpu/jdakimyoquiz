@@ -2,7 +2,7 @@ import { Quiz, QuizQuestion } from "./types.js";
 
 /**
  * Organik kimyo — 300 ta umumiy test savoli (6 ta 50 talik quiz: OK1–OK6).
- * Har bir savolga 20 soniya beriladi. Savollar va 4 ta variant har safar aralashtiriladi.
+ * Har bir savolga 30 soniya beriladi. Savollar va 4 ta variant har safar aralashtiriladi.
  */
 
 export const ok1Questions: QuizQuestion[] = [
@@ -17,7 +17,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Konovalov (1888) usulida 10–20% suyultirilgan HNO₃ bilan 140–150 °C da bosim ostida suyuq fazada nitrolanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_2",
@@ -30,7 +30,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Gess reaksiyasida 400–450 °C da ham C–H, ham C–C bog‘lari uziladi va quyi mononitroalkanlar aralashmasi olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_3",
@@ -43,7 +43,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Almashinish tezligi 3° > 2° > 1° bo‘lgani uchun izobutandagi uchlamchi C–H bog‘i oson almashinib 2-metil-2-nitropropan beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_4",
@@ -56,7 +56,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Uchlamchi alkil radikali eng barqaror va 3° C–H bog‘i eng kuchsiz (385 kJ/mol) bo‘lgani uchun tezlik 3° > 2° > 1° tartibida kamayadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_5",
@@ -69,7 +69,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Gess usulida C–C uzilishi tufayli 2-nitropropan (40%), 1-nitropropan (25%), nitrometan (25%) va nitroetan (10%) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_6",
@@ -82,7 +82,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Konovalov sharoitida C–C bog‘i saqlanadi; ikkilamchi C–H bog‘i kuchsizroq bo‘lgani uchun asosiy mahsulot 2-nitrobutandir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_7",
@@ -95,7 +95,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Yuqori haroratda kuchsiz HO–NO₂ bog‘i (~205 kJ/mol) gomolitik uzilib, HO• va •NO₂ erkin radikallarini hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_8",
@@ -108,7 +108,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Alkil radikali •NO₂ ning azotiga biriksa nitroalkan (R–NO₂), kislorodiga biriksa beqaror alkilnitrit (R–O–N=O) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_9",
@@ -121,7 +121,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "2 (CH₃)₂CH–Cl + 2 Na → (CH₃)₂CH–CH(CH₃)₂ (2,3-dimetilbutan) + 2 NaCl.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_10",
@@ -134,7 +134,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Na tashqi elektronini C–Cl ning σ* orbitaliga uzatib beqaror [R–Cl]•⁻ radikal-anionini beradi; u esa R• + Cl⁻ ga ajraladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_11",
@@ -147,7 +147,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "R• + Na• → Rδ⁻–Naδ⁺ (ion jufti R⁻Na⁺): bu metalorganik birikma kuchli nukleofil karbanion manbai hisoblanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_12",
@@ -160,7 +160,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Kuchli nukleofil karbanion R⁻ ikkinchi R–Cl ning δ⁺ uglerodiga orqa tomondan hujum qilib Cl⁻ ni Sₙ2 bo‘yicha siqib chiqaradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_13",
@@ -173,7 +173,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Qutbsiz efirda ionlar to‘liq dissotsilanmaydi, shu bois C–Na va C–Cl uzilishi hamda C–C va Na–Cl hosil bo‘lishi sinxron boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_14",
@@ -186,7 +186,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Vyurs reaksiyasida uglerod zanjiri ikki baravar uzayadi: 1-xlorbutandan n-oktan (C₈), 1-xlorpropandan n-geksan (C₆) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_15",
@@ -199,7 +199,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Radikallarning disproporsiyalanishi (propan + propen) va karbanionning E2 ta’siri tufayli 2,3-dimetilbutan unumi pasayadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_16",
@@ -212,7 +212,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Gilman reagenti — litiy dialkilkuprat (R₂CuLi), 2 mol R–Li va 1 mol Cu(I) tuzi (CuI/CuBr) dan past haroratda olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_17",
@@ -225,7 +225,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "2 R–Li + CuI → R₂CuLi + LiI reaksiyasi quruq TGF yoki efir muhitida past haroratda (−78 °C dan 0 °C gacha) boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_18",
@@ -238,7 +238,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Vyurs aralashma (R–R, R–R', R'–R') bersa, Kori–Xaus faqat maqsadli nosimmetrik alkan (R–R') ni yuqori selektivlikda beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_19",
@@ -251,7 +251,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Reaksiya Sₙ2-turdagi nukleofil almashinishga o‘xshash kechgani uchun CH₃X > 1° > 2° tartibida boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_20",
@@ -264,7 +264,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "R₂CuLi va R'–X oksidlovchi birikishi natijasida oraliq Cu(III) kompleksi hosil bo‘ladi, so‘ngra qaytaruvchi ajralish bilan R–R' beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_21",
@@ -277,7 +277,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "(C₂H₅)₂CuLi + CH₃CH₂CH₂Br → CH₃(CH₂)₃CH₃ (n-pentan) + C₂H₅Cu + LiBr.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_22",
@@ -290,7 +290,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "(CH₃)₂CH–Br + HI → C₃H₈ + IBr. HI ortiqcha bo‘lsagina IBr + HI → I₂ + HBr ga aylanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_23",
@@ -303,7 +303,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Qizil fosfor ajralib chiqqan I₂ bilan ta’sirlashib (PI₃ + H₂O → HI + H₃PO₃) qayta HI hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_24",
@@ -316,7 +316,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Tekis alken katalizator yuzasiga parallel adsorbsiyalanib, ikkala H atomi bir tomondan birikadi (stereoselektiv sin-birikish).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_25",
@@ -329,7 +329,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "(CH₃)₂C=CH–CH₃ + H₂ → (CH₃)₂CH–CH₂–CH₃ (2-metilbutan, izopentan).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_26",
@@ -342,7 +342,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Rδ⁻–Mgδ⁺X + H–OH → R–H (alkan) + Mg(OH)X (asosli tuz); etilmagniybromiddan etan va Mg(OH)Br olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_27",
@@ -355,7 +355,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Kolbe elektrolizida etil radikallari dimerlanib n-butan beradi; Dyuma dekarboksillanishida zanjir qisqarib etan olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_28",
@@ -368,7 +368,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Zanjir izomeriyasi butandan (C₄H₁₀: 2 izomer), konformatsion izomeriya esa etandan (C₂H₆) boshlanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_29",
@@ -381,7 +381,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Anti-konformerda (180°) ikkala CH₃ guruhi maksimal uzoqda joylashib, E = 0 kJ/mol va xona haroratida ~69% ulushni beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_30",
@@ -394,7 +394,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Gosh-konformerda CH₃ guruhlari 60° da yaqinlashib kuchsiz itarishadi: energiyasi +3,8 kJ/mol, ulushi ~31%.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_31",
@@ -407,7 +407,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "0° da ikkita hajmdor CH₃ guruhi ustma-ust tushadi (to‘liq superpozitsiya) va maksimal energiya 19–21 kJ/mol bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_32",
@@ -420,7 +420,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Propanda 2 ta H/H (2×4,0 = 8,0 kJ/mol) va 1 ta CH₃/H (6,2 kJ/mol) to‘silishi jami 14,2 kJ/mol baryer beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_33",
@@ -433,7 +433,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Etanda 3 ta H/H to‘silish juftligi har biri ~4,0 kJ/mol dan bo‘lib, jami aylanish to‘sig‘i ≈ 12,1 kJ/mol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_34",
@@ -446,7 +446,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Alkanlarda tuzilish izomerlari soni: C₄ = 2, C₅ = 3, C₆ = 5, C₇ = 9, C₁₀ = 75 ta.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_35",
@@ -459,7 +459,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Xiral C* atomi uchun 4 xil guruh (H, CH₃, C₂H₅, C₃H₇) kerak; eng sodda misollar geptanning 2 ta izomeridir (3-metilgeksan, 2,3-dimetilpentan).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_36",
@@ -472,7 +472,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Qatlamlar taqqoslanadi: propilda 3-qavatda C bor, etilda 2-qavatda (C,H,H), metilda (H,H,H), eng kichigi — H.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_37",
@@ -485,7 +485,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "4-guruh tekislik ortida bo‘lsa: soat strelkasi bo‘yicha R (rectus), teskari bo‘lsa S (sinister) konfiguratsiya beriladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_38",
@@ -498,7 +498,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Izopropil uglerodi (C,C,H) bilan, etil esa (C,H,H) bilan bog‘langan; shuning uchun –CH(CH₃)₂ > –C₂H₅ > –CH₃ > –H.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_39",
@@ -511,7 +511,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Bir-birining oynaviy aksi bo‘lgan enantiomerlar qutblangan nurni qarama-qarshi buradi; 1:1 aralashmasi (ratsemat) nofaoldir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_40",
@@ -524,7 +524,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Xlorlash past selektiv (55% 2-xlor, 45% 1-xlor); bromlash esa yuqori selektiv (97% 2-brom, 3% 1-brompropan).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_41",
@@ -537,7 +537,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Br• ishtirokidagi vodorod ajratish endotermik bo‘lgani uchun o‘tish holati radikalga yaqin va selektivlik keskin yuqori.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_42",
@@ -550,7 +550,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "H–I bog‘i kuchsiz (298 kJ/mol): R–H + I• → R• + HI kuchli endotermik (+112–137 kJ/mol) hamda HI R–I ni qaytaradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_43",
@@ -563,7 +563,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "NaI atsetonda eriydi, hosil bo‘lgan NaCl va NaBr esa cho‘kmaga tushib Sₙ2 muvozanatni 1-yodpropan tomonga siljitadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_44",
@@ -576,7 +576,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Neopentanda barcha 12 ta H ekvivalent: yagona mahsulot 1-xlor-2,2-dimetilpropan (ratsional: trimetil(xlormetil)metan).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_45",
@@ -589,7 +589,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Benzoil peroksid O–O bog‘i uzilib zanjirni boshlaydi; bromlash selektivligi tufayli uchlamchi bromid (>99%) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_46",
@@ -602,7 +602,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Rid reaksiyasi: C₃H₈ + SO₂ + Cl₂ → (hν) 2-propansulfoxlorid (52%) + 1-propansulfoxlorid (48%) + HCl.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_47",
@@ -615,7 +615,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Sulfooksidlanish: R–H + SO₂ + ½O₂ → (hν) R–SO₃H. Xlor sarflanmasdan bevosita alkansulfokislotalar olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_48",
@@ -628,7 +628,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Karbokationning 1,2-metil/gidrid siljishi bilan n-pentan asosan 2-metilbutan (dimetiletilmetan) ga izomerlanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_49",
@@ -641,7 +641,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "IYUPAC bo‘yicha jami alkil radikallari soni: butil = 4 ta, pentil = 8 ta, geksil = 17 ta.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_50",
@@ -654,7 +654,7 @@ export const ok1Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Akademik M.F. Obidova yaratgan geterogen katalizatorlar Farg‘ona va Buxoro neftni qayta ishlash zavodlarida tatbiq etilgan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
@@ -670,7 +670,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "π-Bog‘ hosil qiluvchi p-orbitallarning yonlama qoplanishi tufayli C=C atrofida aylanish to‘sig‘i ~250–270 kJ/mol ga teng.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_52",
@@ -683,7 +683,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "KIP qoidasida qo‘shbog‘ uglerodiga bevosita bog‘langan atomning tartib raqami (massasi) katta bo‘lsa, ustuvorlik yuqori bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_53",
@@ -696,7 +696,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C(1) da Cl>H, C(2) da Br>C₂H₅. Ikkala katta o‘rinbosar bir tomonda («birgalikda») joylashsa, bu Z-izomerdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_54",
@@ -709,7 +709,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C(1) da Br>Cl, C(2) da –CH₃>–H. E-izomerda (entgegen) katta o‘rinbosarlar Br va –CH₃ qarama-qarshi tomonda joylashadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_55",
@@ -722,7 +722,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Etil guruhidagi α-C atomi (C,H,H) bilan, metil esa (H,H,H) bilan bog‘langan; shu sababli –CH₂CH₃ > –CH₃.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_56",
@@ -735,7 +735,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Vinil vodorodlari almashingan to‘rt xil o‘rinbosarli alkenlarda tsis/trans noaniq bo‘lgani uchun Z/E-nomenklatura qo‘llaniladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_57",
@@ -748,7 +748,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Zaytsev qoidasiga ko‘ra buten-2 (81%) ustunlik qiladi; sterik itarilishi kam trans-buten-2 (60–65%) asosiy mahsulotdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_58",
@@ -761,7 +761,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "E2 reaksiyasida ajralayotgan β-H va α-X bir tekislikda qarama-qarshi — antikoplanar (180°) joylashishi shart.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_59",
@@ -774,7 +774,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Fazoviy to‘siqli kuchli asos (t-BuOK) ishlatilganda Gofman qoidasiga ko‘ra kamroq almashingan terminal alken (buten-1) ustun bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_60",
@@ -787,7 +787,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "E2 bir bosqichli sinxron jarayon bo‘lib, uning tezligi ham substrat [R–X], ham asos [B⁻] konsentratsiyasiga bog‘liq.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_61",
@@ -800,7 +800,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C(2) dagi β-H ajralganda giperkonyugatsiya tufayli eng barqaror tetraalmashingan 2,3-dimetilpenten-2 asosiy mahsulot bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_62",
@@ -813,7 +813,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Etanol proton donori (kislota), OH⁻ esa proton akseptori (asos) bo‘lib, kuchli asos — etilat ioni (C₂H₅O⁻) hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_63",
@@ -826,7 +826,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Ikkilamchi karbkation 1,2-metil ko‘chishi orqali uchlamchiga aylanadi va Zaytsev bo‘yicha 2,3-dimetilbuten-2 (~80%) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_64",
@@ -839,7 +839,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C(3) dan 1,2-gidrid ko‘chishi uchlamchi karbkation beradi; metil ko‘chishi esa yana ikkilamchi kation berib, noqulay bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_65",
@@ -852,7 +852,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Ikkilamchi kation 1,2-H⁻ ko‘chishi bilan uchlamchi kationga o‘tib, Zaytsev bo‘yicha 2-metilbuten-2 (65%) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_66",
@@ -865,7 +865,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "E1 mexanizmida oksoniy ionidan suv ajralib, karbkation shakllanishi eng sekin — tezlikni belgilovchi (limitlovchi) bosqichdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_67",
@@ -878,7 +878,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "2-Metilpenten-2 ((CH₃)₂C=CH–C₂H₅) da C(2) atomiga ikkita bir xil –CH₃ bog‘langani uchun geometrik izomeriya mavjud emas.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_68",
@@ -891,7 +891,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "1,2-Gidrid ko‘chishi bilan hosil bo‘lgan uchlamchi kationdan Zaytsev qoidasi bo‘yicha (E)-3-metilpenten-2 asosiy mahsulot bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_69",
@@ -904,7 +904,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Vitsinal 1,2-digalogenalkanlar Zn yoki Mg bilan qizdirilganda degalogenlanib, qo‘shbog‘ (buten-2) va ZnBr₂ hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_70",
@@ -917,7 +917,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Zn bilan degalogenlanish stereoselektiv anti-eliminirlanish bo‘lib, mezo-shakldan faqat trans-buten-2 olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_71",
@@ -930,7 +930,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Alkenni avval bromlab himoyalab, boshqa guruh bilan reaksiya o‘tkazgach, Zn ta’sirida qo‘shbog‘ qayta tiklanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_72",
@@ -943,7 +943,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Kori–Xaus–Pozner kross-birikishida qo‘shbog‘ning dastlabki stereokimyosi saqlanadi: (Z)-izomerdan (Z)-buten-2 olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_73",
@@ -956,7 +956,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₃ (allil) + C₄ (butil) yangi C–C bog‘i hosil qilib, 7 uglerodli terminal alken — gepten-1 va LiCl beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_74",
@@ -969,7 +969,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Xlorning bo‘linmagan jufti va π-bog‘ o‘rtasidagi p,π-tutashuv C–Cl bog‘ini mustahkamlaydi; shu bois Pd/Ni/Cu kross-birikish kerak.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_75",
@@ -982,7 +982,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Katalitik kross-birikish (Kumada, Suzuki va h.k.) oksidlanib birikish, transmetallanish va qaytarilib ajralish orqali boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_76",
@@ -995,7 +995,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Gidroborlash to‘rt markazli sin-birikish orqali ketadi, CH₃COOH esa konfiguratsiyani saqlab yagona (Z)-buten-2 beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_77",
@@ -1008,7 +1008,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Katta hajmli dialkilboranlar (masalan, disiklogeksilboran) reaksiya faqat bitta π-bog‘ bo‘ylab to‘xtashini ta’minlaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_78",
@@ -1021,7 +1021,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "–BR₂ guruhi terminal C(1) uglerodga birikadi; sirka kislota bilan protonoliz natijasida buten-1 hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_79",
@@ -1034,7 +1034,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Katalizator [M]=CHR alken bilan [2+2]-siklobirikishga kirishib, 4 a’zoli metallotsiklobutan oraliq halqasini hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_80",
@@ -1047,7 +1047,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Grabbs katalizatori ruteniy ([Ru]=CHR) kompleksi, Shrok katalizatori esa molibden (Mo) yoki volfram (W) asosidadir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_81",
@@ -1060,7 +1060,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Ikkita =CH₂ guruhi etilenni, ikkita =C(CH₃)C₂H₅ bo‘lagi esa tetraalmashingan 3,4-dimetilgeksen-3 ni hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_82",
@@ -1073,7 +1073,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Ikkita 2-metilbutiliden (=CH–CH(CH₃)C₂H₅) fragmenti birikib 3,6-dimetilokten-4 hosil qiladi; etilen chiqib muvozanatni o‘ngga siljitadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_83",
@@ -1086,7 +1086,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Br–Br geterolitik uzilib, uch a’zoli simmetrik bromoniy ioni (σ-kompleks) hosil bo‘lishi eng sekin, limitlovchi bosqichdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_84",
@@ -1099,7 +1099,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "tsis-Alkenning anti-bromlanishi treo-juftlikni beradi: (2R,3R)- va (2S,3S)-2,3-dibrombutanlarning 50:50 ratsemati.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_85",
@@ -1112,7 +1112,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "1,2-Dibrom-2-metilpropanda C(2) da ikkita –CH₃, C(1) da ikkita –H bor; shu sababli u axiral bo‘lib, yagona mahsulot beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_86",
@@ -1125,7 +1125,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Brδ⁺ ko‘proq gidrogenlangan =CH₂ ga birikib uchlamchi karbkation beradi, unga H₂O birikib 1-brom-2-metilpropanol-2 hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_87",
@@ -1138,7 +1138,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Yuqori haroratda (Lvov–Sheshukov reaksiyasi) radikal almashinish (SR) ustun kelib, rezonans barqaror allil radikali orqali allilxlorid olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_88",
@@ -1151,7 +1151,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "NBS + HBr → suksinimid + Br₂; Br₂ juda past konsentratsiyada bo‘lgani uchun qo‘shbog‘ga birikish ketmay, allil almashinish boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_89",
@@ -1164,7 +1164,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Vol–Tsigler reaksiyasida allil holatdagi –CH₃ vodorodi bromga almashinib, 3-brom-2-metilpropen (metallilbromid) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_90",
@@ -1177,7 +1177,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Avval hosil bo‘lgan ikkilamchi karbkation 1,2-gidrid ko‘chishi orqali uchlamchiga o‘tadi va 2-brom-2-metilbutan beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_91",
@@ -1190,7 +1190,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Peroksidlar ishtirokida (Xarash effekti) mexanizm erkin radikal (AdR) ga o‘tib, Markovnikovga qarshi 1-brompropan hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_92",
@@ -1203,7 +1203,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Kislorod (3,44) xlordan (3,16) elektrmanfiyroq bo‘lgani uchun bog‘ HOδ⁻–Clδ⁺ qutblanadi va elektrofil Clδ⁺ bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_93",
@@ -1216,7 +1216,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Protonlanishdan so‘ng ikkilamchi kation 1,2-metil ko‘chishi orqali uchlamchiga aylanadi va 2,3-dimetilbutanol-2 beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_94",
@@ -1229,7 +1229,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Uchlamchi tret-butil karbkationiga etanol birikib, proton ajralgach oddiy efir — 2-etoksi-2-metilpropan (ETBE) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_95",
@@ -1242,7 +1242,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Singlet karben (juftlashgan spin) bir bosqichli sinxron birikadi va stereospetsifik ravishda faqat tsis-tsiklopropan beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_96",
@@ -1255,7 +1255,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Triplet karben 2 bosqichli radikal mexanizm bilan birikadi; spin inversiyasigacha C–C bog‘i aylanib, nostereospetsifik aralashma beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_97",
@@ -1268,7 +1268,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Vagner reaksiyasi siklik permanganat efiri orqali sin-digidroksillash bo‘lib, glikollar beradi va qo‘ng‘ir MnO₂ cho‘kadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_98",
@@ -1281,7 +1281,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Vagner reaksiyasi qat’iy sin-birikish bo‘lgani uchun simmetrik tsis-buten-2 dan optik nofaol mezo-butandiol-2,3 hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_99",
@@ -1294,7 +1294,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "CH₃–CH=CH–CH(CH₃)₂ qo‘shbog‘i uzilganda etanal (sirka aldegidi) va 2-metilpropanal (izomoy aldegidi) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_100",
@@ -1307,7 +1307,7 @@ export const ok2Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "DMSO qaytaruvchi sifatida ortiqcha kislorodni olib dimetilsulfonga aylanadi, natijada aldegidlar (propanal, metanal) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
@@ -1323,7 +1323,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Uch bog‘li C atomlari sp-gibridlangan (50% s-xarakter) bo‘lib, valent burchagi 180°; shu sababli alkinlarda tsis-trans izomeriya bo‘lmaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_102",
@@ -1336,7 +1336,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "sp-gibridlanish natijasida -C≡C- fragmenti 180° chiziqli bo‘ladi; har bir C da faqat bitta o‘rinbosar joylashgani uchun tsis-trans izomeriya yo‘q.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_103",
@@ -1349,7 +1349,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "sp-gibridlanish (50% s-xarakter) sababli C elektromanfiyligi yuqori: terminal alkinlar pKa ≈ 25, NH₃ ≈ 38, alkenlar ≈ 44, alkanlar ≈ 50.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_104",
@@ -1362,7 +1362,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "C₅H₈ uchun jami 3 ta alkin izomeri bor: pentin-1, pentin-2 va 3-metilbutin-1. Ular zanjir va uch bog‘ holati izomerlaridir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_105",
@@ -1375,7 +1375,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₆H₁₀ ga 7 ta alkin mos keladi: geksin-1, -2, -3 (3 ta), 3-metilpentin-1, 4-metilpentin-1, 4-metilpentin-2 (3 ta) va 3,3-dimetilbutin-1 (1 ta).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_106",
@@ -1388,7 +1388,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "3-metilpentin-1 dagi C3 uglerod 4 xil guruh (-H, -CH₃, -C₂H₅, -C≡CH) bilan bog‘langani uchun xiral markaz bo‘lib, R/S juftini hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_107",
@@ -1401,7 +1401,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Terminal alkinlar: geksin-1, 3-metilpentin-1, 4-metilpentin-1 va 3,3-dimetilbutin-1 (4 ta). Ichki alkinlar esa 3 ta.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_108",
@@ -1414,7 +1414,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "3,3-dimetilpentin-1, 3,4-dimetilpentin-1, 4,4-dimetilpentin-1, 3-etilpentin-1 va 4,4-dimetilpentin-2 — jami 5 ta izomer.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_109",
@@ -1427,7 +1427,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Pentin-2 skeletiga 3 ta C ni zanjirni uzaytirmay qo‘yib bo‘lmaydi; faqat pentin-1 hosilalari: 3,3,4-, 3,4,4-trimetil, 3-etil-3- va 3-etil-4-metil.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_110",
@@ -1440,7 +1440,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "C4 ga etil qo‘yilsa zanjir 6 C ga uzayadi (geksin-1). Pentin-2 da esa 3 ta qo‘shimcha C ni joylashtirib bo‘lmaydi. To‘g‘ri: 3-etil-4-metilpentin-1.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_111",
@@ -1453,7 +1453,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Vitsinal digalogen alkanlardan spirtli KOH ta’sirida 2 mol HBr ketma-ket ajralib, propin (CH₃–C≡CH) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_112",
@@ -1466,7 +1466,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Har ikkala HX ajralishi asos ishtirokida sinxron antikoplanar (180° trans) E2 eliminirlanish mexanizmi bo‘yicha amalga oshadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_113",
@@ -1479,7 +1479,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Vinilgalogenidda sp²-gibridlanish va galogenning +M effekti tufayli C(sp²)–Br bog‘i C(sp³)–Br ga qaraganda qisqa va mustahkamroq.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_114",
@@ -1492,7 +1492,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Geminal 2,2-dixlorbutandan ikki marta HCl ajralganda Zaytsev yo‘nalishi va termodinamik barqarorlik tufayli butin-2 ustun hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_115",
@@ -1505,7 +1505,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "2 ekvivalent NaNH₂ ikki mol HBr ni ajratishga, 3-ekvivalenti esa hosil bo‘lgan terminal alkinni R–C≡C⁻Na⁺ tuziga o‘tkazishga sarflanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_116",
@@ -1518,7 +1518,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Butin-2 ichki alkin bo‘lib, kislotali ≡C–H vodorodi yo‘q; shu sababli u NaNH₂ bilan tuz hosil qilmaydi va faqat 2 ekvivalent yetarli.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_117",
@@ -1531,7 +1531,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "NH₂⁻ kuchli asos (pKa(NH₃)=38) bo‘lgani uchun −33 °C da ikki marta E2 oson boradi va terminal alkin ichki alkinga izomerlanmaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_118",
@@ -1544,7 +1544,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Geksandiol-2,5 va fazalararo katalizator KOH faolligini oshirib, yumshoq haroratda izomerlanishsiz terminal alkinlar beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_119",
@@ -1557,7 +1557,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Favorskiy atsetilen–allen qayta guruhlanishi orqali terminal pentin-1 termodinamik barqarorroq ichki alkin — pentin-2 ga izomerlanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_120",
@@ -1570,7 +1570,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Asosiy katalizli prototrop siljish propargil–allenil karbanioni orqali borib, oraliq allen (pentadien-1,2) hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_121",
@@ -1583,7 +1583,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Ichki alkinlarda uch bog‘ ikki tomondan alkil guruhlari (+I va giperkonyugatsiya) bilan barqarorlashadi (ΔH° ≈ −15–20 kJ/mol).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_122",
@@ -1596,7 +1596,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Geksin-1 → geksadien-1,2 → geksin-2; uzoq qizdirilganda geksin-2 qisman geksadien-2,3 orqali simmetrik geksin-3 ga ham o‘tadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_123",
@@ -1609,7 +1609,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Kuchli asos NaNH₂ muvozanatni erimaydigan/barqaror natriy atsetilenid (R–C≡C⁻Na⁺) tomonga siljitadi (Zipper-reaksiya prinsipi).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_124",
@@ -1622,7 +1622,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Glitserin qaynash harorati 290 °C gacha bo‘lgani uchun 150–175 °C da reaksiyani avtoklavsiz, atmosfera bosimida olib borish imkonini beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_125",
@@ -1635,7 +1635,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Keton + PCl₅/piridin → geminal dixlorid R–CCl₂–CH₂R¹ (A); so‘ngra 2 NaNH₂ ta’sirida ichki alkin R–C≡C–R¹ (B) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_126",
@@ -1648,7 +1648,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Piridin kuchsiz asos sifatida ajralib chiqishi mumkin bo‘lgan HCl ni bog‘laydi va nojo‘ya kondensatsiya/smolalanishning oldini oladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_127",
@@ -1661,7 +1661,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Aldegid CBr₄/PPh₃ bilan R–CH=CBr₂ ga, so‘ngra 2 n-BuLi va H₂O ta’sirida 1 ta C ga uzaygan terminal alkin (R–C≡CH) ga aylanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_128",
@@ -1674,7 +1674,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "SN2 mexanizmi uchun birlamchi tarmoqlanmagan galogenidlar (70–90% unum) zarur. Ikkilamchida E2 ustun (~92% alken, ~7% alkin).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_129",
@@ -1687,7 +1687,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "A = HC≡C⁻Na⁺ (natriy atsetilenidi). 1-brompropan bilan SN2 reaksiyada pentin-1 (CH₃CH₂CH₂–C≡CH, propilatsetilen) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_130",
@@ -1700,7 +1700,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Atsetilenid ioni kuchli asos bo‘lgani uchun sterik to‘siqli ikkilamchi galogenidda E2 eliminirlanish ustun kelib, ~92% alken beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_131",
@@ -1713,7 +1713,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Elektrofil birikish (AdE) selektiv ravishda qo‘shbog‘ga boradi. Uch bog‘ yaqinidan raqamlanganda: 5,6-dibromgeksin-1 (97%).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_132",
@@ -1726,7 +1726,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Etin ionlanish potensiali (11,4 eV) etilennikidan (10,5 eV) yuqori; ya’ni alkin YuBMO (HOMO) sathi pastroq, nukleofilligi kamroq.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_133",
@@ -1739,7 +1739,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Alken YuBMO si yuqoriroq bo‘lib, Br₂ QBMO (σ*) siga yaqinroq (ΔE₁ < ΔE₂); shuningdek siklik bromoniy bromireniumdan barqarorroq.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_134",
@@ -1752,7 +1752,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "AdE bromlash siklik ko‘priksimon bromirenium σ-kompleksi orqali anti-hujum bilan borib, stereoselektiv trans-2,3-dibrompenten-2 beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_135",
@@ -1765,7 +1765,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "1) π-kompleks (tez, qaytar); 2) simmetrik ko‘priksimon bromirenium σ-kompleksi (sekin — tezlikni belgilovchi); 3) Br⁻ anti-hujumi (tez).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_136",
@@ -1778,7 +1778,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "CH₃–C(Cl)=CH–CH₃ sistematik nomi 2-xlorbuten-2 (E/Z aralashmasi), etilen hosilasi sifatidagi ratsional nomi simm-dimetilxloretilen.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_137",
@@ -1791,7 +1791,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "HgSO₄/H₂SO₄ ishtirokida suv Markovnikov qoidasiga ko‘ra birikib, beqaror propen-1-ol-2 yenolini va undan atsetonni hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_138",
@@ -1804,7 +1804,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Atsetilen gidratlanganda sirka aldegidi (atsetaldegid) olinadi; uning barcha gomologlari esa Markovnikov qoidasi bo‘yicha keton beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_139",
@@ -1817,7 +1817,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "A.P. Eltekov qoidasiga ko‘ra, >C=C–OH (yenol) beqaror bo‘lib, prototrop keto-yenol tautomeriyasi orqali aldegid/ketonga aylanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_140",
@@ -1830,7 +1830,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C=O (745) va C–H (413) bog‘lari C=C (610) va O–H (463 kJ/mol) dan mustahkamroq (ΔH° ≈ −45–60 kJ/mol), shu bois muvozanat keton tomonda.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_141",
@@ -1843,7 +1843,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "4-bosqichda kislota protoni (H⁺) C1 dagi Hg⁺ ni siqib chiqaradi (protodemerkurlanish): yenol hosil bo‘ladi va Hg²⁺ katalizatori tiklanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_142",
@@ -1856,7 +1856,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Nukleofil C₂H₅O⁻ C2 ga hujum qilib barqaror birlamchi vinil karbanion CH₃–C(OC₂H₅)=CH⁻ beradi; yakuniy mahsulot — 2-etoksipropen.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_143",
@@ -1869,7 +1869,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "CH₃–C(OC₂H₅)=CH⁻ da manfiy zaryad CH₃ ning +I ta’siridan uzoqda va –OC₂H₅ ning –I ta’siri bilan barqarorlangan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_144",
@@ -1882,7 +1882,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Hg²⁺/H₃PO₄ katalizida 1 mol CH₃COOH → vinilatsetat (murakkab efir), 2-mol → etilidendiatsetat CH₃–CH(OCOCH₃)₂ (geminal diefir).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_145",
@@ -1895,7 +1895,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "HC≡CH + HCN → CH₂=CH–C≡N (akrilonitril) reaksiyasi Cu₂Cl₂/NH₃ katalizida boradi. Akrilonitril «Navoiyazot»da Nitron monomeridir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_146",
@@ -1908,7 +1908,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Nyulend dimerlanishi: 2 HC≡CH → CH₂=CH–C≡CH (vinilatsetilen); 2 CH₃–C≡CH → CH₂=C(CH₃)–C≡C–CH₃ (2-metilpenten-1-in-3).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_147",
@@ -1921,7 +1921,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "3 CH₃–C≡CH → 1,3,5-trimetilbenzol (mezitilen). Harakatlantiruvchi kuch — aromatik benzol halqasi (~150 kJ/mol rezonans energiya).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_148",
@@ -1934,7 +1934,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "R–C≡CAg — oq-sariq, R–C≡CCu — qizil-qo‘ng‘ir cho‘kma. Quruq holda portlovchi; HCl ta’sirida sof terminal alkin qayta tiklanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_149",
@@ -1947,7 +1947,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Mis(I) atsetilenidi (CuC≡CH) katalizida bosim ostida HC≡C–CH₂OH (propargil spirti) va HOCH₂–C≡C–CH₂OH (butin-2-diol-1,4) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_150",
@@ -1960,7 +1960,7 @@ export const ok3Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Favorskiy: KOH/efir + keton → uchlamchi spirt/diol. Favorskiy–Reppe: CuC≡CH/suv, bosim + formaldegid → birlamchi spirt/diol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
@@ -1976,7 +1976,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Kumulirlangan dienda (allen) markaziy C atomi sp-gibridlangan, ikkita π-bog‘i o‘zaro perpendikulyar tekislikda joylashadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_152",
@@ -1989,7 +1989,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Tabiiy kauchuk stereoregulyar tsis-1,4-poliizopren, guttapercha esa uning trans-1,4-izomeridir (Rujichka izopren qoidasi).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_153",
@@ -2002,7 +2002,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Tutash π-sistema tufayli bog‘ uzunliklari tenglashishga intiladi: C=C uzayadi (0,137 nm), C²–C³ qisqaradi (0,146 nm).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_154",
@@ -2015,7 +2015,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Butadiyen-1,3 da termodinamik barqaror s-trans shakl (98%) ustunlik qiladi; kon’yugirlanish energiyasi 16,7 kJ/mol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_155",
@@ -2028,7 +2028,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Molekula simmetrik bo‘lgani uchun (2E,4Z) va (2Z,4E) ustma-ust tushadi; jami 3 ta izomer mavjud.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_156",
@@ -2041,7 +2041,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C²=C³ da C² ikkita bir xil -CH₃ guruhiga ega, shuning uchun Z,E-izomeriya faqat C⁴=C⁵ qo‘shbog‘ida kuzatiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_157",
@@ -2054,7 +2054,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₅H₈ ning 6 ta ochiq zanjirli alkadiyen izomeridan faqat pentadiyen-1,3 (piperilen) Z/E-izomeriya namoyon qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_158",
@@ -2067,7 +2067,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Kumulen geksadiyen-2,3 da qo‘shbog‘ tekisliklari perpendikulyar bo‘lgani uchun aksial optik (enantiomer) izomeriya bor.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_159",
@@ -2080,7 +2080,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Qo‘shbog‘lar kichik raqam olishi uchun o‘ngdan raqamlanadi: geksadiyen-1,4. Faqat C⁴=C⁵ qo‘shbog‘i 4Z va 4E izomer beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_160",
@@ -2093,7 +2093,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "2 C₂H₅OH → CH₂=CH-CH=CH₂ + 2 H₂O + H₂ (Al₂O₃/ZnO, 400–450 °C).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_161",
@@ -2106,7 +2106,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Kagan–Gorin sxemasi: ZnO spirtni atsetaldegidga degidrogenlaydi, Al₂O₃ esa oraliq butandiol-1,3 ni degidratlaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_162",
@@ -2119,7 +2119,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Nyuiland–Karozers usuli: atsetilen dimerlanib vinilatsetilen (A) beradi, HCl birikishidan xlorpren (B) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_163",
@@ -2132,7 +2132,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "300 °C da A: 1,4-dixlorbuten-2 olinadi; Cu₂Cl₂ da u B: 3,4-dixlorbuten-1 ga izomerlanadi va NaOH da xlorpren (C) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_164",
@@ -2145,7 +2145,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Past haroratda 1,2-kinetik mahsulot, 80 °C da esa ko‘proq o‘rinbosarli 1,4-termodinamik mahsulot ustun bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_165",
@@ -2158,7 +2158,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Terminal C¹ ga birikish 3 markazli 2 elektronli (π₃²) barqaror allil karbokationini hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_166",
@@ -2171,7 +2171,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "−80 °C da kinetik nazorat bilan 1,2-addukt (3-brombuten-1), +40 °C da termodinamik 1,4-addukt (1-brombuten-2) ustun.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_167",
@@ -2184,7 +2184,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Kinetik nazoratda (−80 °C) 1,2-mahsulot 4,5-dibrompenten-2, termodinamikada (+40 °C) 1,4-mahsulot 1,4-dibrompenten-2.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_168",
@@ -2197,7 +2197,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C¹ protonlanganda simmetrik [CH₃-CH⁺-CH=CH-CH₃ ↔ CH₃-CH=CH-CH⁺-CH₃] hosil bo‘lib, 4-brompenten-2 beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_169",
@@ -2210,7 +2210,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Peroksid ta’sirida reaksiya allil radikali orqali AdR mexanizmda borib, sterik qulay 1,4-dibrombuten-2 ni ustun beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_170",
@@ -2223,7 +2223,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "4π + hν da YuBMO* = ψ₃ (simmetrik) → disrotator aylanish → tsis-3,4-dimetiltsiklobuten hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_171",
@@ -2236,7 +2236,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Termik 4π-sistemada YuBMO = ψ₂ (antisimmetrik) → konrotator → trans-3,4-dimetiltsiklobuten (ratsemat).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_172",
@@ -2249,7 +2249,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "6π + hν da YuBMO* = ψ₄ (antisimmetrik) → konrotator → tsis-5,6-dimetiltsiklogeksadiyen-1,3.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_173",
@@ -2262,7 +2262,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Termik 6π-sistemada (4n+2) YuBMO = ψ₃ (simmetrik) → disrotator → trans-5,6-dimetiltsiklogeksadiyen-1,3.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_174",
@@ -2275,7 +2275,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Dils–Alder sin-birikish bo‘lgani uchun trans-dienofil (fumar) trans-addukt, malein (tsis) esa tsis-addukt beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_175",
@@ -2288,7 +2288,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Alderning endo-qoidasi: karbonil π-orbitallarining diyen π-sistemasi bilan ikkilamchi qoplanishi Ea ni pasaytiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_176",
@@ -2301,7 +2301,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C₆H₁₂: 1 olti, 1 besh, 4 to‘rt va 6 uch a’zoli — jami 12 struktura izomeri (stereoizomerlar bilan 16 ta).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_177",
@@ -2314,7 +2314,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₅H₁₀ ning 5 ta struktura izomeridan faqat 1,2-dimetiltsiklopropan tsis- (mezo) va trans- (optik faol) izomerga ega.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_178",
@@ -2327,7 +2327,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "C₇H₁₄ da 1 yetti, 1 olti, 4 besh, 8 to‘rt va 16 uch a’zoli — jami 30 ta struktura izomeri bor.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_179",
@@ -2340,7 +2340,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Kreslo konformerida burchak kuchlanishi ham, Pitser (torsion) kuchlanishi ham nolga teng (superpozitsiya yo‘q).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_180",
@@ -2353,7 +2353,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Vannada C2–C3 va C5–C6 da bog‘lar tutilgan, C1–C4 bayroqcha H lar 0,183 nm gacha yaqinlashadi (~33 kJ/mol).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_181",
@@ -2366,7 +2366,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Tvist-vanna kreslodan ~23 kJ/mol yuqori (lokal minimum); eng yuqori o‘tish to‘sig‘i — yarim-kreslo (~45 kJ/mol).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_182",
@@ -2379,7 +2379,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Kreslo shaklida 6 ta aksial va 6 ta ekvatorial C–H bog‘i bor; halqa inversiyasida (~10⁵ s⁻¹) barcha a ↔ e almashadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_183",
@@ -2392,7 +2392,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Aksial -CH₃ da 2 ta 1,3-diaksial itarishish (2 × 3,65 = 7,3 kJ/mol) tufayli ~95% ekvatorial shakl ustunlik qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_184",
@@ -2405,7 +2405,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Hajmli izopropil guruhi kuchliroq 1,3-diaksial itarishish beradi: ΔG° ≈ 9,0 kJ/mol (>97% ekvatorial).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_185",
@@ -2418,7 +2418,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Parallel C2–C3 va C6–C5 bog‘lari bo‘ylab qaralganda barcha bog‘lar 60° dihedral burchak ostida tormozlangan ko‘rinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_186",
@@ -2431,7 +2431,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Δ = (109°28′ − 60°) / 2 = +24°44′. Shu ulkan chetlanish tsiklopropanning yuqori beqarorligini tushuntiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_187",
@@ -2444,7 +2444,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Tsiklobutan (α=90°): Δ = +9°44′; tsiklopentan (α=108°): Δ = +0°44′ — deyarli kuchlanishsiz.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_188",
@@ -2457,7 +2457,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Zakse–Mor nazariyasiga ko‘ra C₆ va katta halqalar fazoviy (tekis bo‘lmagan) bo‘lib, burchak kuchlanishidan xolidir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_189",
@@ -2470,7 +2470,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Bitta C atomi tekislikdan ~0,05 nm ga chiqib, qo‘shni tutilgan C–H bog‘larining torsion kuchlanishini pasaytiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_190",
@@ -2483,7 +2483,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Ichkimolekulyar Vyurts (Freynd) reaksiyasining Gustavson modifikatsiyasida Na o‘rniga Zn/EtOH ishlatiladi (unum 70%).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_191",
@@ -2496,7 +2496,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Konnor–Uilson usulida litiy amalgamasi (LiHg) ishlatilganda molekulalararo polimerlanish kamayib, halqa unumi oshadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_192",
@@ -2509,7 +2509,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Rujichka–Vislitsenus pirolizi: Ca[OOC-(CH₂)₅-COO] → tsiklogeksanon (A) + CaCO₃; 2H₂ bilan tsiklogeksan (B) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_193",
@@ -2522,7 +2522,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Ichkimolekulyar Klayzen kondensatsiyasida tsiklik β-ketoefir olinadi; gidroliz+dekarboksillanishdan tsiklogeksanon chiqadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_194",
@@ -2535,7 +2535,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "[4+2]-tsiklobirikish (200 °C, P) tsiklogeksen beradi; Ni/Pt/Pd da gidrogenlanganda tsiklogeksan hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_195",
@@ -2548,7 +2548,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Fotolizda N₂ ajralib singlet karben (:CH₂) chiqadi; u propenga [2+1]-tsiklobirikib metiltsiklopropan beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_196",
@@ -2561,7 +2561,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C–C bog‘lari p-xarakteri oshgan ~sp⁵ (106°), C–H bog‘lari esa s-xarakteri oshgan ~sp² (H–C–H ≈ 115°) orbitallardan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_197",
@@ -2574,7 +2574,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Haqiqiy π-bog‘ yo‘qligi uchun tsiklopropan sovuq KMnO₄ va ozonga chidamli; bu jihatdan alkanlarga o‘xshaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_198",
@@ -2587,7 +2587,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Kuchlanishli tsiklopropan HBr ni biriktirib 1-brompropan beradi; barqaror tsiklopentan Br₂/hν da almashinishga (SR) kirishadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_199",
@@ -2600,7 +2600,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Reaksiya eng zaif uchlamchi C1–H bog‘i (barqaror uchlamchi radikal) orqali borib, 1-metil-1-nitrotsiklopentan beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_200",
@@ -2613,7 +2613,7 @@ export const ok4Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "O‘zR FA O‘simlik moddalari kimyosi institutida S.Yu. Yunusov, O.S. Sodiqov, N.Q. Abubakirov maktablari yaratilgan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
@@ -2629,7 +2629,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Xyukkel qoidasi bo‘yicha (n = 0, 1, 2, ...) 4n+2 ta π-elektron yopiq barqaror qobiq hosil qiladi. Benzolda n=1 bo‘lib, 6 ta π-elektron bor.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_202",
@@ -2642,7 +2642,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Delokallanish tufayli benzolda C–C masofa 0,140 nm (bog‘ tartibi 1,5), atomlanish energiyasi farqi esa ΔE = 5505 − 5355 = 150 kJ/mol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_203",
@@ -2655,7 +2655,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Aromatik halqadagi diatroplik tok protonlarni kuchsiz maydonga siljitadi: benzolda δ = 7,26 m.u. (aromatiklar 7,0–8,5 m.u., alkenlar 5,0–6,0 m.u.).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_204",
@@ -2668,7 +2668,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₃H₃⁺ eng kichik aromatik sistemadir (4·0+2 = 2 π-e⁻). Barcha uglerodlari sp², halqa koplanar, C–C masofalari 0,137 nm gacha tenglashgan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_205",
@@ -2681,7 +2681,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Proton ajralgach 6 π-elektronli koplanar tsiklopentadienil anioni (C₅H₅⁻) hosil bo‘ladi; Fe²⁺ bilan u barqaror ferrotsen Fe(C₅H₅)₂ beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_206",
@@ -2694,7 +2694,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Azulen dipol momentli (μ ≈ 1,0 D): elektron zichlik 7-halqadan 5-halqaga siljiydi, shu bois δ⁻ zaryadli 5-halqaning 1- va 3-holatlari faoldir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_207",
@@ -2707,7 +2707,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Siklogeptatriyenda C-7 atomi sp³-gibridlangan, halqa bukilgan. Gidrid ion (H⁻) ajralgach sp²-holatli tekis aromatik tropiliy kationi (C₇H₇⁺) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_208",
@@ -2720,7 +2720,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₇H₇⁺ da 6 π-e⁻ 7 ta sp²-uglerodda tekis (+1/7) delokallangan, suvda eriydigan barqaror tuzlar (C₇H₇⁺Br⁻, t(suy) = 203 °C) hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_209",
@@ -2733,7 +2733,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "[10]-annulenda tsis-holatda burchak 144°, trans-holatda esa ichki H atomlari itariladi; molekula koplanar emas. [18]-annulen esa koplanar aromatik.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_210",
@@ -2746,7 +2746,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Kuchli diamagnit halqali tok tufayli [18]-annulenda 12 tashqi proton kuchsiz maydonda (δ ≈ 9,3 m.u.), 6 ichki proton esa kuchli maydonda (δ ≈ −3,0 m.u.).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_211",
@@ -2759,7 +2759,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "C₈H₁₀ ning 4 ta aromatik izomeri bor: etilbenzol (feniletan), o-ksilol (1,2-), m-ksilol (1,3-) va p-ksilol (1,4-dimetilbenzol).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_212",
@@ -2772,7 +2772,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "3 mol butin-2 tsiklik trimerlanib C₆(CH₃)₆ — geksametilbenzol hosil qiladi. Propin trimerlanishidan esa 1,3,5-trimetilbenzol (mezitilen) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_213",
@@ -2785,7 +2785,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Olti a’zoli tsikloalkanlar Pt yoki Pd katalizatorida 300 °C da 3 H₂ ajratib aromatlanadi (Zelinskiy reaksiyasi). Metilsiklogeksandan toluol olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_214",
@@ -2798,7 +2798,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "n-Alkanlar (C≥6) Cr₂O₃/Al₂O₃ da 450–500 °C da halqalanib 4 H₂ ajratadi: n-geksan → benzol, n-geptan → toluol, n-oktan → o-ksilol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_215",
@@ -2811,7 +2811,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Zelinskiy–Kazanskiy reaksiyasi: 3 HC≡CH → C₆H₆ (faollangan ko‘mir, 600 °C). Metallokompleks katalizatorida pastroq haroratda ham boradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_216",
@@ -2824,7 +2824,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Birlamchi propil kationi barqarorroq ikkilamchi izopropil kationiga izomerlanadi, shu bois asosiy mahsulot kumol bo‘ladi (I.P. Tsukervanik maktabi).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_217",
@@ -2837,7 +2837,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Akademik I.P. Tsukervanik (1901–1968) va shogirdlari N.G. Sidorova, H.Y. Yo‘ldoshev, Q.N. Axmedov spirt, efirlar bilan alkillashni rivojlantirgan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_218",
@@ -2850,7 +2850,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "SₑAr da eng sekin (limitlovchi) bosqich π-kompleksdan σ-kompleks hosil bo‘lishidir, chunki bunda halqaning aromatikligi vaqtincha buziladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_219",
@@ -2863,7 +2863,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Ichki molekulyar Fridel–Krafts alkillanishida −H₂O bilan tetralin hosil bo‘ladi; so‘ng Pd da −2 H₂ ajralib 10 π-e⁻ li naftalin olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_220",
@@ -2876,7 +2876,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Qutbsiz Br₂ benzolga hujum qila olmaydi; FeBr₃ bromni qutblab elektrofil kompleks (Brδ⁺···Brδ⁻–FeBr₃ / [FeBr₄]⁻) hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_221",
@@ -2889,7 +2889,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "–CH₃ guruhi +I effekt va giperkonyugatsiya bilan halqaga elektron beradi (I-tur, o- va p-yo‘naltiruvchi), shu bois toluol benzoldan oson bromlanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_222",
@@ -2902,7 +2902,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Izopropil I-tur (o-, p-) yo‘naltiruvchi, ammo hajmi katta bo‘lgani uchun qo‘shni o-holatlarga fazoviy to‘sqinlik yaratadi; p-hujum qulayroq.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_223",
@@ -2915,7 +2915,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Galogenlarda −I > +M bo‘lgani uchun halqaning umumiy elektron zichligi kamayadi (dezaktivlaydi), lekin +M effekti σ-kompleksni o-/p-da barqarorlaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_224",
@@ -2928,7 +2928,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "–NO₂, –SO₃H, –COOH, –CHO, –CN kabi akseptor guruhlar elektron zichlikni tortib halqani dezaktivlaydi va elektrofilni m-holatga yo‘naltiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_225",
@@ -2941,7 +2941,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Sulfolanish qaytar reaksiyadir: suyultirilgan kislotada o‘ta qizdirilgan suv bug‘i ta’sirida benzolsulfokislota yana benzol va H₂SO₄ ga parchalanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_226",
@@ -2954,7 +2954,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Avtoprotoliz: 2 H₂SO₄ ⇌ SO₃ + H₃O⁺ + HSO₄⁻. Neytral, lekin S atomida katta δ⁺ zaryadli SO₃ (yoki HSO₃⁺) benzolga elektrofil hujum qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_227",
@@ -2967,7 +2967,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "HO–NO₂ + 2 H₂SO₄ ⇌ NO₂⁺ + H₃O⁺ + 2 HSO₄⁻. Chiziqli nitroniy kationi (O=N⁺=O) benzolni 50–60 °C da nitrobenzolgacha nitrolaydi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_228",
@@ -2980,7 +2980,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Kuchliroq kislota H₂SO₄ nitrat kislotani protonlab NO₂⁺ kationini hosil qiladi hamda reaksiya davomida ajralgan suvni bog‘lab muvozanatni siljitadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_229",
@@ -2993,7 +2993,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Metil guruhi halqani faollashtirgani uchun toluol benzoldan ~25 marta tez nitrolanadi: o- (61,5%), p- (37%) va m-nitrotoluol (1,5%) olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_230",
@@ -3006,7 +3006,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "UB-nurda zanjirli radikal birikish borib, halqa aromatikligini yo‘qotadi va 1,2,3,4,5,6-geksaxlortsiklogeksan (geksaxloran, C₆H₆Cl₆) hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_231",
@@ -3019,7 +3019,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Benzil α-uglerod atomi –COOH guruhgacha oksidlanib benzoy kislota beradi, qolgan ikkita metil uglerodi esa 2 mol CO₂ gacha parchalanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_232",
@@ -3032,7 +3032,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "1,2-holatdagi ikkala metil guruhi CO₂ ajratmasdan –COOH ga oksidlanadi va ftal (benzol-1,2-dikarbon) kislota hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_233",
@@ -3045,7 +3045,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "p-Ksilol (1,4-dimetilbenzol) KMnO₄/H₂SO₄ bilan oksidlanganda CO₂ ajratmasdan tereftal kislota (benzol-1,4-dikarbon kislota) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_234",
@@ -3058,7 +3058,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Fridel–Krafts atsillashida benzol + CH₃COCl (AlCl₃) → atsetofenon (metilfenilketon) + HCl. Reaksiya SₑAr mexanizmi bo‘yicha ketadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_235",
@@ -3071,7 +3071,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "AlCl₃ yordamida Cl⁻ ajralib, rezonans barqaror atsiliy kationi [CH₃–C⁺=O ↔ CH₃–C≡O⁺] shakllanadi va u halqaga hujum qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_236",
@@ -3084,7 +3084,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "1923-yilda kashf etilgan Blan xlormetillash reaksiyasida ZnCl₂ ishtirokida benzol formaldegid va HCl bilan benzilxlorid hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_237",
@@ -3097,7 +3097,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Oksialkillanishda C₆H₅CH₂CH₂OH (2-feniletanol) hosil bo‘ladi. –OH sp³-uglerodga bog‘langani uchun u fenol emas, aromatik spirtdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_238",
@@ -3110,7 +3110,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₆H₆ + 4,5 O₂ → C₄H₂O₃ (malein angidridi) + 2 CO₂ + 2 H₂O (V₂O₅, 400 °C). Avval malein kislota hosil bo‘lib, darhol degidratlanadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_239",
@@ -3123,7 +3123,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Qattiq holatda bifenil koplanar (C1–C1′ = 0,148 nm), eritma/gazda esa 2,2′- va 6,6′-H itarilishi sababli ~45° burilgan; hajmdor o-guruhlar atropoizomeriya beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_240",
@@ -3136,7 +3136,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Ulman reaksiyasi: 2 C₆H₅I + 2 Cu → C₆H₅–C₆H₅ + 2 CuI (200–250 °C). Sanoatda esa bifenil benzolni 700 °C da piroliz qilib olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_241",
@@ -3149,7 +3149,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Br atomi −I effekti bilan o‘z halqasini dezaktivlaydi; shu bois ikkinchi elektrofil bo‘sh halqaning fazoviy qulay 4′-holatiga kiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_242",
@@ -3162,7 +3162,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Proton ajralgach hosil bo‘ladigan tritil karbanioni (C₆H₅)₃C⁻ uchta benzol halqasi bo‘ylab delokallanib barqarorlashadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_243",
@@ -3175,7 +3175,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "PCl₅ bilan C₆H₅CHO → C₆H₅CHCl₂ (benzilidenxlorid, A). So‘ng AlCl₃ da 2 mol benzol bilan ketma-ket alkillashib (C₆H₅)₃CH (trifenilmetan, B) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_244",
@@ -3188,7 +3188,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Bitta halqa uchun E(stab): benzol (150) > fenantren (128,3) > naftalin (127,5) > antratsen (116,7) kJ/mol.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_245",
@@ -3201,7 +3201,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Fenantrendagi C₉=C₁₀ qo‘shbog‘i alkenga o‘xshaydi: yumshoq sharoitda 9,10-birikish boradi, qizdirganda esa −HBr bilan 9-bromfenantren olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_246",
@@ -3214,7 +3214,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "80 °C da kinetik nazorat (α ~96%). 160 °C da desulfolanish tezlashib, peri-H to‘sqinligi yo‘q termodinamik barqaror β-izomer (~85%) ustun chiqadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_247",
@@ -3227,7 +3227,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "α-hujumda hosil bo‘ladigan arenoniy ionida ikkinchi halqasi buzilmagan 2 ta barqaror rezonans struktura bor, β-hujumda esa faqat 1 ta.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_248",
@@ -3240,7 +3240,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Gatterman–Kox formillanishida (1897) bosim ostida CO + HCl aralashmasi AlCl₃ va CuCl (Cu₂Cl₂) ishtirokida benzolni benzaldegidga aylantiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_249",
@@ -3253,7 +3253,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Fenantren: markaziy halqada bifenil (300) saqlanib 385−300 = 85 kJ/mol yo‘qoladi; chetkida naftalin (255) saqlanib 385−255 = 130 kJ/mol yo‘qoladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_250",
@@ -3266,7 +3266,7 @@ export const ok5Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Antratsen: markaziy halqada 2 benzol (300) saqlanib 350−300 = 50 kJ/mol yo‘qoladi; chetkida naftalin (255) saqlanib 350−255 = 95 kJ/mol yo‘qoladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
@@ -3282,7 +3282,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₄H₉Cl da 4 ta tuzilish izomeri bor: 1-xlorbutan, 2-xlorbutan (xiral C*), 1-xlor-2-metilpropan va 2-xlor-2-metilpropan. Enantiomerlar bilan jami 5 ta izomer.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_252",
@@ -3295,7 +3295,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₄H₈Cl₂ da 9 ta tuzilish izomeri (6 tasi n-butan, 3 tasi izobutan skeletida) bor. 2,3-Dixlorbutan ikki bir xil xiral markazga ega bo‘lib, mezo-shakl beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_253",
@@ -3308,7 +3308,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "C₇H₇Br toluolning monobrom hosilasi bo‘lib, 4 ta izomer beradi: yon zanjirli benzilbromid hamda halqali orto-, meta- va para-bromtoluollar.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_254",
@@ -3321,7 +3321,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "C–H uzilib C₂H₅Cl + HCl hosil bo‘lishi +100 kJ/mol (C–C da +70 kJ/mol) ekzotermikdir, shuningdek C–C bog‘i H atomlari bilan fazoviy ekranlangan.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_255",
@@ -3334,7 +3334,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Finkelshteyn reaksiyasida R–Cl yoki R–Br atsetonda NaI bilan almashinib R–I beradi. Harakatlantiruvchi kuch — atsetonda erimaydigan NaCl/NaBr cho‘kmasidir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_256",
@@ -3347,7 +3347,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "CH₃CH₂CH₂OH + PCl₅ → CH₃CH₂CH₂Cl + POCl₃ + HCl↑. Kuchli P=O bog‘ining hosil bo‘lishi reaksiyani termodinamik jihatdan qaytmas qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_257",
@@ -3360,7 +3360,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Izopropanol + SOCl₂ → 2-xlorpropan + SO₂↑ + HCl↑. Qo‘shimcha mahsulotlar gaz bo‘lib uchib ketgani uchun alkilxlorid yuqori tozalik va unumda olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_258",
@@ -3373,7 +3373,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Darzen reaksiyasida piridinsiz oraliq alkilxlorsulfit Sₙi orqali konfiguratsiyani saqlab parchalanadi; piridin ishtirokida Cl⁻ teskari hujum qilib Sₙ2 inversiya beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_259",
@@ -3386,7 +3386,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "F–F bog‘i kuchsiz (159 kJ/mol), C–F (485) va H–F (565) esa juda mustahkam. Bevosita ftorlash portlash bilan borib, C–C bog‘larini uzadi (C + HF aralashmasi).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_260",
@@ -3399,7 +3399,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "CH₃CH₂I + AgF → CH₃CH₂F + AgI↓. Suv va organik erituvchilarda erimaydigan AgI cho‘kmasi muvozanatni to‘liq o‘ng tomonga siljitadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_261",
@@ -3412,7 +3412,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Svars reaksiyasida CCl₄ + 2HF → CCl₂F₂ (freon-12) + 2HCl, CHCl₃ + 2HF → CHClF₂ (freon-22) + 2HCl. Freon-22 pirolizi teflon monomeri (CF₂=CF₂) ni beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_262",
@@ -3425,7 +3425,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Sₙ2 — bir bosqichli sinxron bimolekulyar jarayon. Tezlik ham substrat, ham nukleofil konsentratsiyasiga to‘g‘ri proporsional: v = k[R–CH₂–X][HO⁻].",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_263",
@@ -3438,7 +3438,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Sₙ2 o‘tish holatida markaziy C atomi sp²-gibridlanib, uchta o‘rinbosar bir tekislikda, kiruvchi Nu va chiquvchi X esa 180° o‘qda qisman bog‘langan bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_264",
@@ -3451,7 +3451,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Nukleofil chiqib ketuvchi guruhga 180° teskari tomondan hujum qilgani uchun bog‘lar soyabon kabi ag‘darilib, Valden inversiyasi sodir bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_265",
@@ -3464,7 +3464,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Fazoviy (sterik) to‘siq ortishi bilan nukleofilning teskari hujumi qiyinlashadi; shuning uchun Sₙ2 faolligi CH₃X > 1° > 2° ≫ 3° tartibida kamayadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_266",
@@ -3477,7 +3477,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "CH₃CH₂Br + NaCN → CH₃CH₂CN (propannitril) + NaBr. Birlamchi galogenid + kuchli CN⁻ + aproton DMSO da reaksiya Sₙ2 sinxron mexanizmda boradi (Kolbe sintezi).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_267",
@@ -3490,7 +3490,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Uchta metil guruhi orqa hujumni to‘sib qo‘yadi (Sₙ2 imkonsiz), biroq +I va giperkonyugatsiya hisobiga barqaror yassi (sp²) uchlamchi karbokation oson hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_268",
@@ -3503,7 +3503,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Sₙ1 asinxron ikki bosqichli jarayon: 1-bosqich (sekin) C–X geterolitik uzilib karbokation hosil qiladi, shuning uchun tezlik v = k[substrat].",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_269",
@@ -3516,7 +3516,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Oraliq karbokation yassi (sp²) bo‘lgani uchun nukleofil tekislikning har ikki tomonidan teng ehtimollikda hujum qilib, ratsemizatsiyaga olib keladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_270",
@@ -3529,7 +3529,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Qutbli proton erituvchilar X⁻ va karbokationni vodorod bog‘i hamda solvatatsiya bilan barqarorlashtiradi; Ag⁺ esa AgX↓ cho‘ktirib ionlanishni tezlashtiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_271",
@@ -3542,7 +3542,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Kuchli nukleofil (CN⁻, RS⁻, I⁻, RO⁻) va qutbli aproton erituvchi (DMSO, DMFA, atseton) nukleofilni erkin saqlab, bimolekulyar Sₙ2 ni keskin tezlashtiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_272",
@@ -3555,7 +3555,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Aproton erituvchilarda faol vodorod bo‘lmagani uchun ular kationlarni solvatlaydi, lekin nukleofil anionni o‘rab qo‘ymaydi; anion erkin va o‘ta faol qoladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_273",
@@ -3568,7 +3568,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Hajmli asos (t-BuO⁻) sterik to‘sqinlik tufayli chetdagi kamroq to‘silgan β-protonni oladi va Gofman qoidasiga ko‘ra buten-1 ustun hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_274",
@@ -3581,7 +3581,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "E2 sinxron mexanizmda uzilayotgan Cᵦ–H va Cₐ–Br bog‘lari bir tekislikda, 180° (anti-koplanar) joylashganda p-orbitallar qoplanishi va π-bog‘ hosil bo‘lishi optimal kechadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_275",
@@ -3594,7 +3594,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Zaytsev qoidasiga ko‘ra penten-2 (~70–75%) penten-1 (~25–30%) dan ko‘proq hosil bo‘ladi; hajmli –CH₃ va –C₂H₅ qarama-qarshi turgan trans-penten-2 asosiy mahsulotdir.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_276",
@@ -3607,7 +3607,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "E2 bir bosqichli sinxron jarayon: v = k[RX][B⁻] (2-tartibli). E1 esa karbokation hosil qiluvchi ikki bosqichli jarayon: v = k[RX] (1-tartibli).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_277",
@@ -3620,7 +3620,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Kornblyum qoidasi (1955): Sₙ1 (zaryad nazorati) da elektromanfiyroq («qattiq») atom, Sₙ2 (orbital nazorat) da esa qutblanuvchanligi yuqori («yumshoq») atom hujum qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_278",
@@ -3633,7 +3633,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "NaNO₂/DMFA (Sₙ2) da qutblanuvchan N-markaz hujum qilib nitroalkan (R–NO₂) beradi. AgNO₂ ishtirokida AgX↓ tushib Sₙ1-xarakter kuchayadi va O-markaz alkilnitrit (R–ONO) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_279",
@@ -3646,7 +3646,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "DMSO/DMFA da Sₙ2 ustunlik qilib C-markaz orqali 2-metilpropannitril (asosiy) beradi; ikkilamchi substratning qisman Sₙ1 ulushi N-markaz orqali izopropilizonitril beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_280",
@@ -3659,7 +3659,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Qutbli aproton DMSO da Sₙ2 bo‘yicha N-markaz hujum qilib 2-nitropropan (asosiy) beradi; qisman Sₙ1 xarakter esa O-markaz orqali izopropilnitrit beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_281",
@@ -3672,7 +3672,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "A = allilxlorid. DMSO da Sₙ2 orqali B = allilsianid (3-butennitril, C-markaz) asosiy bo‘ladi; barqaror allil karbkationining qisman Sₙ1 ulushi C = allilizonitril beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_282",
@@ -3685,7 +3685,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₂H₅I + Mg → C₂H₅MgI (A, Grinyar reaktivi). Suv qo‘shilganda etil karbanioni suvdan proton tortib olib etan (B) va Mg(OH)I hosil qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_283",
@@ -3698,7 +3698,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Elektromanfiylik χ(Mg)=1,31 < χ(C)=2,55 bo‘lgani uchun C–Mg bog‘i kuchli qutblangan: R(δ⁻)–Mg(δ⁺)X. Alkil guruhi kuchli karbanion va asos xossasiga ega.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_284",
@@ -3711,7 +3711,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Suv, spirt va kislotalar faol H orqali RMgX ni darhol alkanga parchalaydi; suvsiz efir kislorodi esa Mg bilan donor-akseptor kompleks tuzib reaktivni barqarorlashtiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_285",
@@ -3724,7 +3724,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Aldegid va ketonlar PCl₅ bilan karbonil kislorodini ikki xlorga almashtirib gem-dixloralkanlar beradi: CH₃CH₂CHCl₂ va CH₃CCl₂CH₃ (+ POCl₃).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_286",
@@ -3737,7 +3737,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "C₂H₅OH + 4I₂ + 6NaHCO₃ (60–70 °C) → CHI₃↓ + HCOONa + 5NaI + 5H₂O + 6CO₂↑. Yodoform limon-sariq, o‘tkir hidli antiseptik kristall moddadir (T(suyuq) ≈ 116–119 °C).",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_287",
@@ -3750,7 +3750,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "1) Etanol → atsetaldegid; 2) enolyat orqali uch karra α-yodlanib I₃C–CHO hosil bo‘lishi; 3) OH⁻ ning karbonilga nukleofil hujumi va :CI₃⁻ ajralib proton olishi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_288",
@@ -3763,7 +3763,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "Cl ning 3p bo‘linmagan jufti qo‘shbog‘ π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C–Cl ga qisman qo‘shbog‘ xarakteri beradi (0,176 nm → 0,169 nm), Sₙ da inert qiladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_289",
@@ -3776,7 +3776,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "CH₂=CH–Cl + HCl → CH₃–CHCl₂ (1,1-dixloretan). Cl ning +M ta’siri 1-xloroetil karbkationini ([CH₃–CH⁺–Cl ↔ CH₃–CH=Cl⁺]) barqarorlashtirib Markovnikov bo‘yicha yo‘naltiradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_290",
@@ -3789,7 +3789,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Xlor elektromanfiy bo‘lgani uchun −I (σ-bog‘ bo‘ylab) va p,π-konyugatsiya tufayli +M effekt beradi; statikda −I > +M, elektrofil yaqinlashganda +M ustunlashadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_291",
@@ -3802,7 +3802,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "sp³-CH₂ ko‘prigi p,π-konyugatsiyani to‘sadi; σ,π-konyugatsiya C–Cl ni zaiflashtiradi va rezonans barqaror allil karbkationi [CH₂=CH–CH₂⁺ ↔ ⁺CH₂–CH=CH₂] oson hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_292",
@@ -3815,7 +3815,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Past haroratda Br₂ qo‘shbog‘ga birikadi; 500 °C da yoki Vol–Tsigler usulida (NBS, peroksid/hν) barqaror allil radikali orqali allilbromid olinadi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_293",
@@ -3828,7 +3828,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "Qutbli protik muhit/suyultirilgan NaOH da allil karbkationi orqali Sₙ1, konsentrlangan NaOH da esa kuchli OH⁻ hujumi bilan Sₙ2 borib allil spirti hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_294",
@@ -3841,7 +3841,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "AlCl₃ Lyuis kislotasi Cl–Cl ni qutblantirib Cl⁺ elektrofil beradi; barcha 6 ta H almashinib geksaxlorbenzol (C₆Cl₆) + 6HCl hosil bo‘ladi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_295",
@@ -3854,7 +3854,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "C₆H₆Cl₆ termik degidroxlorlanib 3 mol HCl ajratadi va barqaror aromatik halqa hosil qilib asosan 1,2,4-trixlorbenzol (80–85%) beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_296",
@@ -3867,7 +3867,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "FeBr₃ ishtirokida halqada SₑAr (π- va σ-kompleks orqali) → o-, p-bromtoluol. hν ta’sirida yon zanjirda Sᵣ (barqaror benzil radikali) → benzilbromid.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_297",
@@ -3880,7 +3880,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 2,
     explanation: "α-Radikal toq elektroni aromatik halqa π-sistemasi bilan konyugatsiyalanib o‘ta barqaror bo‘lgani uchun bromlanish α-uglerodda boradi: C₆H₅–CH(Br)–CH₂CH₃.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_298",
@@ -3893,7 +3893,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 3,
     explanation: "Galogen juft elektronlari benzol π-sistemasi bilan p,π-konyugatsiyaga (+M) kirishib C(ar)–X bog‘iga qisman qo‘shbog‘ xarakteri va yuqori mustahkamlik beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_299",
@@ -3906,7 +3906,7 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 0,
     explanation: "2,4-NO₂ (−M, −I) C¹ da δ⁺ yaratadi; propilamin qo‘shilib anionli Meyzengeymer σ-kompleksi beradi. Tezlikni 1-bosqich belgilagani uchun F ≫ Cl ≈ Br > I.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
   {
     id: "ok_300",
@@ -3919,14 +3919,14 @@ export const ok6Questions: QuizQuestion[] = [
     ],
     correctOptionId: 1,
     explanation: "Faollashtirilmagan galogenarenlar kuchli asos (NaNH₂) bilan avval NaCl va NH₃ ajratib dehidrobenzol (arin) hosil qiladi, so‘ng NH₃ birikib anilin beradi.",
-    timeLimitSeconds: 20,
+    timeLimitSeconds: 30,
   },
 ];
 
 export const ok1Quiz: Quiz = {
   id: "OK1",
   title: "Organik kimyo: Alkanlar (OK1)",
-  description: "01–50-savollar: Nitrolash, Vyurs, Kori–Xaus, konformatsiyalar, R/S-izomeriya va galogenlash (20s/savol)",
+  description: "01–50-savollar: Nitrolash, Vyurs, Kori–Xaus, konformatsiyalar, R/S-izomeriya va galogenlash (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3936,7 +3936,7 @@ export const ok1Quiz: Quiz = {
 export const ok2Quiz: Quiz = {
   id: "OK2",
   title: "Organik kimyo: Alkenlar (OK2)",
-  description: "51–100-savollar: Z/E-izomeriya, E2/E1, degidratlash, kross-birikish, metatezis, bromlash va ozonoliz (20s/savol)",
+  description: "51–100-savollar: Z/E-izomeriya, E2/E1, degidratlash, kross-birikish, metatezis, bromlash va ozonoliz (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3946,7 +3946,7 @@ export const ok2Quiz: Quiz = {
 export const ok3Quiz: Quiz = {
   id: "OK3",
   title: "Organik kimyo: Alkinlar (OK3)",
-  description: "101–150-savollar: sp-gibridlanish, izomeriya, Favorskiy, Kori–Fuks, Kucherov, Eltekov va Reppe reaksiyalari (20s/savol)",
+  description: "101–150-savollar: sp-gibridlanish, izomeriya, Favorskiy, Kori–Fuks, Kucherov, Eltekov va Reppe reaksiyalari (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3956,7 +3956,7 @@ export const ok3Quiz: Quiz = {
 export const ok4Quiz: Quiz = {
   id: "OK4",
   title: "Organik kimyo: Alkadiyenlar va Tsikloalkanlar (OK4)",
-  description: "151–200-savollar: Tutash diyenlar, Lebedev, 1,2/1,4-birikish, Dils–Alder, kreslo/vanna va Bayer nazariyasi (20s/savol)",
+  description: "151–200-savollar: Tutash diyenlar, Lebedev, 1,2/1,4-birikish, Dils–Alder, kreslo/vanna va Bayer nazariyasi (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3966,7 +3966,7 @@ export const ok4Quiz: Quiz = {
 export const ok5Quiz: Quiz = {
   id: "OK5",
   title: "Organik kimyo: Arenlar (OK5)",
-  description: "201–250-savollar: Xyukkel qoidasi, nobenzoidlar, SₑAr mexanizmi, o-/p-/m-yo‘naltirish, Fridel–Krafts, bifenil va naftalin (20s/savol)",
+  description: "201–250-savollar: Xyukkel qoidasi, nobenzoidlar, SₑAr mexanizmi, o-/p-/m-yo‘naltirish, Fridel–Krafts, bifenil va naftalin (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,
@@ -3976,7 +3976,7 @@ export const ok5Quiz: Quiz = {
 export const ok6Quiz: Quiz = {
   id: "OK6",
   title: "Organik kimyo: Galogenli uglevodorodlar (OK6)",
-  description: "251–300-savollar: Finkelshteyn, Darzen, Svars, Sₙ2/Sₙ1, E2/E1, Kornblyum, Grinyar, vinil/allil va SₙAr (20s/savol)",
+  description: "251–300-savollar: Finkelshteyn, Darzen, Svars, Sₙ2/Sₙ1, E2/E1, Kornblyum, Grinyar, vinil/allil va SₙAr (30s/savol)",
   bolim: "organik",
   groupOnly: true,
   shuffle: true,

@@ -60,10 +60,10 @@ async function runOkTests() {
         `Noto'g'ri correctOptionId: ${q.id}`
       );
       assert.ok(q.explanation && q.explanation.length <= 200, `Izoh 200 belgidan oshdi: ${q.id}`);
-      assert.strictEqual(q.timeLimitSeconds, 20, `Vaqt 20s bo'lishi kerak: ${q.id}`);
+      assert.strictEqual(q.timeLimitSeconds, 30, `Vaqt 30s bo'lishi kerak: ${q.id}`);
     }
   }
-  console.log("  ✅ Barcha 300 ta savol Telegram Poll cheklovlariga (<=290 / <=100 / <=200 / 20s) mos");
+  console.log("  ✅ Barcha 300 ta savol Telegram Poll cheklovlariga (<=290 / <=100 / <=200 / 30s) mos");
 
   // 3. Aralashtirish (shuffle) to'g'ri javob matnini saqlashi
   console.log("\n3. Dinamik aralashtirishda to'g'ri javob matni saqlanishi...");
@@ -81,7 +81,7 @@ async function runOkTests() {
   }
   console.log("  ✅ Barcha 6 ta quizda dinamik aralashtirish to'g'ri javob matnini saqlaydi");
 
-  // 4. QuizManager OK1 sessiyasi va 20s poll yuborilishi
+  // 4. QuizManager OK1 sessiyasi va 30s poll yuborilishi
   console.log("\n4. QuizManager OK1 sessiyasi va Telegram poll yuborilishi...");
   const sentMessages: string[] = [];
   const sentPolls: Array<{ question: string; options: string[]; openPeriod?: number }> = [];
@@ -112,11 +112,11 @@ async function runOkTests() {
   if (session.timer) clearTimeout(session.timer);
   await (manager as any).sendNextQuestion(chatId, mockApi);
   assert.strictEqual(sentPolls.length, 1);
-  assert.strictEqual(sentPolls[0].openPeriod, 20);
+  assert.strictEqual(sentPolls[0].openPeriod, 30);
   assert.ok(sentPolls[0].question.startsWith("[1/50] "));
 
   await manager.stopQuiz(chatId, mockApi);
-  console.log("  ✅ OK1 quizi muvaffaqiyatli boshlandi va [1/50] 20s poll yuborildi");
+  console.log("  ✅ OK1 quizi muvaffaqiyatli boshlandi va [1/50] 30s poll yuborildi");
 
   console.log("\n==================================================================");
   console.log("🎉 BARCHA OK1–OK6 TESTLARI (4/4) 100% MUVAFFAQIYATLI O'TDI!");
