@@ -237,14 +237,19 @@ export class QuizManager {
     );
   }
 
-  // 24 soatdan eski pauzadagi sessiyalar avtomatik eskirgan deb tozalanadi
+  // Shaxsiy chatda 24 soatdan, guruhlarda esa 30 daqiqadan eski pauzadagi sessiyalar avtomatik eskirgan deb tozalanadi
   public static readonly PAUSED_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+  public static readonly GROUP_PAUSED_SESSION_TTL_MS = 30 * 60 * 1000;
+
+  public static getPausedSessionTtlMs(chatId: number): number {
+    return chatId < 0 ? QuizManager.GROUP_PAUSED_SESSION_TTL_MS : QuizManager.PAUSED_SESSION_TTL_MS;
+  }
 
   private isPausedSessionExpired(session: QuizSession, now = Date.now()): boolean {
     if (session.status !== "paused") return false;
     const pausedAt = session.pausedAt;
     if (!pausedAt || !Number.isFinite(pausedAt)) return false;
-    return now - pausedAt > QuizManager.PAUSED_SESSION_TTL_MS;
+    return now - pausedAt > QuizManager.getPausedSessionTtlMs(session.chatId);
   }
 
   /**
@@ -258,9 +263,10 @@ export class QuizManager {
       for (const s of savedSessions) {
         const isFinishing = s.status === "finishing";
         const savedAt = typeof s.savedAt === "number" && Number.isFinite(s.savedAt) ? s.savedAt : 0;
-        if (!isFinishing && savedAt > 0 && now - savedAt > QuizManager.PAUSED_SESSION_TTL_MS) {
+        const ttlMs = QuizManager.getPausedSessionTtlMs(s.chatId);
+        if (!isFinishing && savedAt > 0 && now - savedAt > ttlMs) {
           console.log(
-            `[QuizManager] Chat ${s.chatId} uchun 24 soatdan eski pauza sessiyasi tozalandi.`
+            `[QuizManager] Chat ${s.chatId} uchun eskirgan pauza sessiyasi tozalandi (TTL: ${Math.round(ttlMs / 60_000)} daq).`
           );
           await this.sessionStorage.deleteSession(s.chatId).catch(() => {});
           continue;

@@ -232,7 +232,41 @@ async function runAuditFixesTests() {
   assert.equal(sentPolls[0].explanation?.length, 200);
   await manager.stopQuiz(70001, mockApi);
   await manager.stopQuiz(70002, mockApi);
-  console.log("  ✅ 24 soatlik pauza TTL, pausedSessionId va sendPoll clamp himoyasi ishladi");
+
+  // Group paused session expires after 30 minutes (not 24h), while fresh (<30m) group pause stays paused
+  storage.map.set(-10070003, {
+    sessionId: "stale_grp_35m",
+    chatId: -10070003,
+    quiz: sampleQuiz,
+    status: "paused",
+    currentQuestionIndex: 0,
+    consecutiveUnansweredCount: 3,
+    participants: [],
+    answeredUsers: [],
+    savedAt: Date.now() - QuizManager.GROUP_PAUSED_SESSION_TTL_MS - 5 * 60_000,
+    version: 3,
+  });
+  storage.map.set(-10070004, {
+    sessionId: "fresh_grp_10m",
+    chatId: -10070004,
+    quiz: sampleQuiz,
+    status: "paused",
+    currentQuestionIndex: 0,
+    consecutiveUnansweredCount: 3,
+    participants: [],
+    answeredUsers: [],
+    savedAt: Date.now() - 10 * 60_000,
+    version: 3,
+  });
+  await manager.loadPersistedSessions(mockApi);
+  assert.equal(manager.getSession(-10070003), undefined, "Guruhda 30 daqiqadan eski pauza tozalanishi kerak");
+  assert.ok(manager.getSession(-10070004), "Guruhda 10 daqiqalik pauza saqlanishi kerak");
+  // Simulate in-memory group pause aging past 30 min -> startQuiz auto-clears and starts new quiz
+  manager.getSession(-10070004)!.pausedAt = Date.now() - QuizManager.GROUP_PAUSED_SESSION_TTL_MS - 1000;
+  const autoRecovered = await manager.startQuiz(-10070004, sampleQuiz, mockApi);
+  assert.equal(autoRecovered.success, true, "30 daqiqadan oshgan guruh pauzasi startQuiz da avtomatik tozalanib yangi test boshlanishi kerak");
+  await manager.stopQuiz(-10070004, mockApi);
+  console.log("  ✅ Shaxsiy 24h / guruh 30m pauza TTL, pausedSessionId va sendPoll clamp himoyasi ishladi");
 
   // 3. Broadcast blocked private user updates bot_users (NOT telegram_groups!) + concurrent lock
   console.log("\n3. Broadcast chatId > 0 bugi va parallel broadcast blokirovkasi...");
