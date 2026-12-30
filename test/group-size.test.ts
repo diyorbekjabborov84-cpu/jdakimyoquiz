@@ -15,14 +15,14 @@ async function run() {
     },
   });
 
-  assert.deepEqual(await checkGroupSize(makeContext(12) as any), {
+  assert.deepEqual(await checkGroupSize(makeContext(7) as any), {
     allowed: false,
-    peopleCount: 11,
-    message: "Quiz boshlash uchun guruhda kamida 12 kishi bo'lishi kerak. Hozir 11 kishi bor.",
+    peopleCount: 6,
+    message: "Quiz boshlash uchun guruhda kamida 7 kishi bo'lishi kerak. Hozir 6 kishi bor.",
   });
-  assert.deepEqual(await checkGroupSize(makeContext(13) as any), {
+  assert.deepEqual(await checkGroupSize(makeContext(8) as any), {
     allowed: true,
-    peopleCount: 12,
+    peopleCount: 7,
   });
 
   const failure = await checkGroupSize(makeContext(new Error("Telegram unavailable")) as any);
@@ -31,14 +31,14 @@ async function run() {
 
   const replies: string[] = [];
   const ctx = {
-    ...makeContext(12),
+    ...makeContext(7),
     reply: async (message: string) => { replies.push(message); },
   };
   await startQuizById(ctx as any, "amino_acids");
   assert.equal(quizManager.isQuizActive(chat.id), false);
-  assert.match(replies[0], /kamida 12 kishi/);
+  assert.match(replies[0], /kamida 7 kishi/);
 
-  console.log("✅ Guruh hajmi: 11 kishi rad, 12 kishi ruxsat, API xatosi rad; kichik guruhda quiz boshlanmadi.");
+  console.log("✅ Guruh hajmi: 6 kishi rad, 7 kishi ruxsat, API xatosi rad; kichik guruhda quiz boshlanmadi.");
 }
 
 run().catch((error) => {

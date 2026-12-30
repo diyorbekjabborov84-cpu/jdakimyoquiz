@@ -164,17 +164,16 @@ async function runSubscriptionTests() {
   assert.strictEqual(ctxPrivateStart.replies.length, 1);
   const privateReply = ctxPrivateStart.replies[0];
   assert.ok(privateReply.text.includes("Assalomu alaykum"));
-  assert.ok(privateReply.text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"));
+  assert.ok(privateReply.text.includes("Telegram guruhlarida"));
+  assert.ok(privateReply.text.includes("@jdaquiz"));
   assert.ok(privateReply.text.includes("@diyorbek_jabborov"));
   assert.ok(!privateReply.text.includes("check_sub"), "Obuna tekshirish tugmasi chiqmasligi kerak");
-  assert.strictEqual(
-    privateReply.other?.reply_markup?.inline_keyboard?.[0]?.[0]?.text,
-    "✉️ Adminga yozish"
-  );
-  assert.strictEqual(
-    privateReply.other?.reply_markup?.inline_keyboard?.[0]?.[0]?.url,
-    "https://t.me/diyorbek_jabborov"
-  );
+  const flatBtns = (privateReply.other?.reply_markup?.inline_keyboard || []).flat();
+  assert.ok(flatBtns.some((b: any) => b.url?.includes("startgroup=true")), "Guruhga qo'shish tugmasi bo'lishi kerak");
+  assert.ok(flatBtns.some((b: any) => b.url === "https://t.me/jdaquiz"), "@jdaquiz tugmasi bo'lishi kerak");
+  assert.ok(flatBtns.some((b: any) => b.url === "https://t.me/jdaquizkod"), "@jdaquizkod tugmasi bo'lishi kerak");
+  const adminBtn = flatBtns.find((b: any) => b.url === "https://t.me/diyorbek_jabborov");
+  assert.ok(adminBtn && adminBtn.text.includes("VIP olish"), "VIP olish tugmasi bo'lishi kerak");
   console.log("✅ Test 2 muvaffaqiyatli o'tdi.\n");
 
   // ========================================================

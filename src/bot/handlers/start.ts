@@ -96,11 +96,11 @@ export async function handleStart(ctx: Context): Promise<void> {
     return;
   }
 
-  // Asosiy guruh qobig'i (yoki shaxsiy maxsus VIP ruxsat)
+  // Asosiy guruh qobig'i (yoki shaxsiy VIP ruxsat)
   const menu =
     chatType === "private"
       ? buildAsosiyMenuPayload({
-          greetingPrefix: `👋 Assalomu alaykum, <b>${escapeHtml(firstName)}</b>!\n🧪 <b>JDA Kimyo Quiz Boti faol!</b>`,
+          greetingPrefix: `👋 Assalomu alaykum, <b>${escapeHtml(firstName)}</b>!`,
           expiresAt: shell.publicPrivateExpiresAt,
         })
       : buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz Boti faol!</b>");

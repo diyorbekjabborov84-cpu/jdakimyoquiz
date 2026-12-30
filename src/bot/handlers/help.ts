@@ -35,7 +35,7 @@ export async function handleHelp(ctx: Context): Promise<void> {
 
       const publicVipNote =
         ctx.chat?.type === "private" && shell.hasPublicPrivateAccess
-          ? `\n4. Sizda maxsus shaxsiy ruxsat faol: «🧪 Ommaviy testlar» bo‘limidagi barcha umumiy testlarni ham shaxsiyda yecha olasiz.`
+          ? `\n4. Sizda VIP ruxsat faol: kodi bor istalgan ommaviy testni ham shu chatga yuborib yecha olasiz.`
           : "";
 
       await ctx.reply(
@@ -59,17 +59,16 @@ export async function handleHelp(ctx: Context): Promise<void> {
 
     if (ctx.chat?.type === "private" && shell.hasPublicPrivateAccess) {
       await ctx.reply(
-        `📖 <b>Shaxsiy foydalanish qo‘llanmasi (Maxsus ruxsat):</b>\n\n` +
+        `📖 <b>Shaxsiy foydalanish qo‘llanmasi (VIP):</b>\n\n` +
           `<b>Asosiy buyruqlar:</b>\n` +
-          `/start yoki /menu — Barcha ommaviy testlar katalogini ochish\n` +
-          `/quiz_KOD — Test kodini yozib darhol boshlash\n` +
+          `/quiz_KOD — O‘zingizdagi test kodini yuborib boshlash\n` +
           `/resume — To‘xtagan testni davom ettirish\n` +
           `/stop — Faol testni to‘xtatish\n` +
           `/help — Ushbu qo‘llanma\n\n` +
-          `<b>Imkoniyatlar:</b>\n` +
-          `1. Barcha ochiq ommaviy fan va bo‘lim testlarini yakka tartibda yechishingiz mumkin.\n` +
+          `<b>Eslatma:</b>\n` +
+          `1. Test kodlarini @jdaquizkod kanalidan olishingiz mumkin.\n` +
           `2. Shaxsiy chatda javob berishingiz bilan keyingi savolga o‘tadi.\n` +
-          `3. Yopiq kurs darslari alohida himoyalangan (kurs ishtirokchilari uchun).`,
+          `3. Guruhda bellashish uchun umumiy guruhimiz: @jdaquiz`,
         { parse_mode: "HTML" }
       );
       return;

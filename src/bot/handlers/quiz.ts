@@ -122,7 +122,6 @@ export async function handleMenuCommand(ctx: Context): Promise<void> {
   const menu =
     ctx.chat?.type === "private"
       ? buildAsosiyMenuPayload({
-          greetingPrefix: "🧪 <b>JDA Kimyo Quiz menyusi</b>",
           expiresAt: shell.publicPrivateExpiresAt,
         })
       : buildQuizCodesPayload("🧪 <b>JDA Kimyo Quiz menyusi</b>");
@@ -160,7 +159,7 @@ export async function handleQuizByIdCommand(ctx: Context): Promise<void> {
 
 /**
  * Berilgan quizId bo'yicha quizni boshlash yordamchi funksiyasi.
- * Qobiq izolatsiyasi (asosiy vs kurs bo'limlari) va guruh hajmi (faqat asosiy guruhda >= 12) tekshiriladi.
+ * Qobiq izolatsiyasi (asosiy vs kurs bo'limlari) va guruh hajmi (faqat asosiy guruhda >= 7) tekshiriladi.
  */
 export async function startQuizById(
   ctx: Context,
@@ -301,7 +300,7 @@ export async function startQuizById(
       return;
     }
 
-    // Guruh hajmi (>= 12 kishi) FAQAT asosiy guruhlarga tatbiq etiladi; shaxsiy VIP foydalanuvchi bundan mustasno
+    // Guruh hajmi (>= 7 kishi) FAQAT asosiy guruhlarga tatbiq etiladi; shaxsiy VIP foydalanuvchi bundan mustasno
     if (ctx.chat?.type === "private") {
       if (!shell.hasPublicPrivateAccess) {
         await replyPrivateNotParticipant(ctx, "not_participant");

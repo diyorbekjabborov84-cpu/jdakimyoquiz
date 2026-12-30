@@ -792,11 +792,11 @@ export async function handleMyStatsCommand(
     if (shell.hasPublicPrivateAccess) {
       await ctx.reply(
         "📊 <b>/natijalar statistikasi</b> hozircha yopiq kurs o‘quvchilari uchun mo‘ljallangan.\n\n" +
-          "Ommaviy testlarni yechish uchun quyidagi menyuni oching:",
+          "O‘zingizdagi test kodini shu chatga yuborib yechishingiz mumkin.",
         {
           parse_mode: "HTML",
           reply_markup: {
-            inline_keyboard: [[{ text: "🧪 Ommaviy testlar menyusi", callback_data: "m:a:home" }]],
+            inline_keyboard: [[{ text: "📢 Test kodlari (@jdaquizkod)", url: "https://t.me/jdaquizkod" }]],
           },
         }
       );

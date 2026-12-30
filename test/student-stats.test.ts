@@ -446,13 +446,13 @@ async function runTests() {
   console.log("\n4. Ruxsat va xavfsizlik tekshiruvlari...");
   const ctxOutsider = makeCtx({ chatId: outsiderId, chatType: "private", userId: outsiderId, api });
   await handleMyStatsCommand(ctxOutsider as any);
-  assert.ok(ctxOutsider.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari"));
+  assert.ok(ctxOutsider.replies[0].text.includes("Telegram guruhlarida"));
 
   const ctxBlocked = makeCtx({ chatId: blockedId, chatType: "private", userId: blockedId, callbackData: "m:s:home", api });
   await handleMenuCallback(ctxBlocked as any);
   assert.equal(ctxBlocked.edits.length, 0);
   assert.ok(
-    ctxBlocked.alerts[0]?.text?.includes("ishtirokchilari uchun ishlaydi")
+    ctxBlocked.alerts[0]?.text?.includes("cheklangan")
   );
 
   // Ruxsat berilmagan trackId (k0_ch2) callback orqali berilsa ham k0_ch2 ma'lumotlari ochilmaydi

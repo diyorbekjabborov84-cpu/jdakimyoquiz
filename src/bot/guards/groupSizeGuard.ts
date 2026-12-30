@@ -1,6 +1,6 @@
 import { Context } from "grammy";
 
-export const MIN_GROUP_PEOPLE = 12;
+export const MIN_GROUP_PEOPLE = 7;
 
 export type GroupSizeResult =
   | { allowed: true; peopleCount: number }

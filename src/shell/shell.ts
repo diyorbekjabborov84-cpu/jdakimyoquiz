@@ -1,5 +1,6 @@
 import { Context } from "grammy";
 import { getFirestoreDb, FIRESTORE_COLLECTIONS } from "../firebase/firestore.js";
+import { escapeHtml } from "../quiz/quizManager.js";
 import {
   getBotSettings,
   GroupShellMode,
@@ -1191,7 +1192,10 @@ export async function replyPrivateNotParticipant(
   if (ctx.callbackQuery) {
     try {
       await ctx.answerCallbackQuery({
-        text: `Bu bot shaxsiy chatda faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi. Murojaat: ${adminContact}`,
+        text:
+          reason === "blocked"
+            ? `Shaxsiy chat huquqingiz cheklangan. Murojaat: ${adminContact}`
+            : `Bu bot asosan guruhlarda test yechish uchun mo‘ljallangan (@jdaquiz). VIP olish: ${adminContact}`,
         show_alert: true,
       });
     } catch {
@@ -1200,18 +1204,56 @@ export async function replyPrivateNotParticipant(
     return;
   }
 
-  const firstName = ctx.from?.first_name ? `, ${ctx.from.first_name}` : "";
+  const rawFirstName = ctx.from?.first_name?.trim();
+  const safeNameSuffix = rawFirstName ? `, ${escapeHtml(rawFirstName)}` : "";
+
+  if (reason === "blocked") {
+    await ctx.reply(
+      `⛔ <b>Shaxsiy chatdan foydalanish huquqingiz vaqtincha cheklangan.</b>\n\n` +
+        `Savollar bo‘yicha adminga murojaat qiling: ${escapeHtml(adminContact)}`,
+      {
+        parse_mode: "HTML",
+        reply_markup: {
+          inline_keyboard: [[{ text: "✉️ Adminga yozish", url: adminUrl }]],
+        },
+      }
+    );
+    return;
+  }
+
   const text =
-    `👋 Assalomu alaykum${firstName}!\n` +
-    `Bu bot shaxsiy chatda faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi.\n` +
-    `Kursga qo‘shilish yoki savollar bo‘yicha adminga murojaat qiling: ${adminContact}`;
+    `👋 <b>Assalomu alaykum${safeNameSuffix}!</b>\n\n` +
+    `🧪 <b>JDA Kimyo Quiz</b> — asosan <b>Telegram guruhlarida</b> do‘stlar va tanishlar bilan birga kimyo testlarini yechish uchun mo‘ljallangan bot!\n\n` +
+    `<b>Qanday foydalanasiz?</b>\n` +
+    `1️⃣ Botni o‘z guruhingizga qo‘shing (admin qiling) va @jdaquizkod kanalidan test kodini olib, tanishlaringiz bilan jonli bellashing <i>(guruhda kamida 7 kishi bo‘lishi kerak)</i>.\n` +
+    `2️⃣ Guruhingiz bo‘lmasa — umumiy test guruhimiz <b>@jdaquiz</b> ga qo‘shilib, boshqalar bilan birga yeching!\n\n` +
+    `🔒 <i>Shaxsiy chatda yakka yechish yopiq kurslar ishtirokchilari hamda VIP olganlar uchun ochiq. Murojaat: ${escapeHtml(adminContact)}</i>`;
 
   await ctx.reply(text, {
+    parse_mode: "HTML",
     reply_markup: {
       inline_keyboard: [
         [
           {
-            text: "✉️ Adminga yozish",
+            text: "➕ Botni guruhga qo‘shish",
+            url: "https://t.me/jdakimyoquizbot?startgroup=true&admin=delete_messages",
+          },
+        ],
+        [
+          {
+            text: "💬 Umumiy test guruhi (@jdaquiz)",
+            url: "https://t.me/jdaquiz",
+          },
+        ],
+        [
+          {
+            text: "📢 Test kodlari (@jdaquizkod)",
+            url: "https://t.me/jdaquizkod",
+          },
+        ],
+        [
+          {
+            text: "✉️ Kursga yozilish / VIP olish",
             url: adminUrl,
           },
         ],

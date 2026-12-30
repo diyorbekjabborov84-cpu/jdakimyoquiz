@@ -263,7 +263,7 @@ async function runKK3Tests() {
   assert.strictEqual(api.sentPolls.length, 0, "Shaxsiy chatda poll yuborilmasligi kerak");
   assert.strictEqual(api.sentMessages.length, 1, "Kurs xabari chiqishi kerak");
   assert.ok(
-    api.sentMessages[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    api.sentMessages[0].text.includes("Telegram guruhlarida"),
     "Kurs xabarnomasi bo'lishi kerak"
   );
   assert.ok(
@@ -288,7 +288,7 @@ async function runKK3Tests() {
   await handleStart(deepLinkCtx as any);
   assert.strictEqual(api.sentPolls.length, 0, "Shaxsiy chatda poll boshlanmasligi kerak");
   assert.strictEqual(api.sentMessages.length, 1);
-  assert.ok(api.sentMessages[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"));
+  assert.ok(api.sentMessages[0].text.includes("Telegram guruhlarida"));
   console.log("✅ Test 5 muvaffaqiyatli o'tdi.");
 
   // -------------------------------------------------------------

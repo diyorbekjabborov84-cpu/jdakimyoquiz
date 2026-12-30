@@ -500,8 +500,6 @@ export class QuizManager {
             inline_keyboard: [[
               isKursQuizId(quiz.id)
                 ? { text: "📚 Testlar", callback_data: "m:k:list:new" }
-                : chatId > 0
-                ? { text: "🧪 Testlar menyusi", callback_data: "m:a:home:new" }
                 : { text: "📢 Test kodlari", url: "https://t.me/jdaquizkod" },
               { text: "🛑 To‘xtatish", callback_data: `stop_quiz_${sessionId}` },
             ]],
@@ -1358,11 +1356,6 @@ export class QuizManager {
             ? {
                 text: "📚 Darslar ro‘yxati",
                 callback_data: "m:k:list:new",
-              }
-            : chatId > 0
-            ? {
-                text: "🧪 Barcha testlar menyusi",
-                callback_data: "m:a:home:new",
               }
             : {
                 text: "📢 Test kodlari",

@@ -580,7 +580,7 @@ async function runKursQobiqTests() {
   await handleStart(ctxNormalDead as any);
   assert.equal(ctxNormalDead.replies.length, 1);
   assert.ok(
-    ctxNormalDead.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    ctxNormalDead.replies[0].text.includes("Telegram guruhlarida"),
     "O'lik guruh oddiy foydalanuvchini check_error da qoldirmasligi, admin xabarini berishi kerak"
   );
   const deadDoc1 = await mockDb.collection(FIRESTORE_COLLECTIONS.GROUPS).doc(String(deadGroup1)).get();
@@ -1672,7 +1672,7 @@ async function runKursQobiqTests() {
   );
   assert.ok(
     ctxStartPayloadStranger.replies[0]?.text.includes(
-      "faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"
+      "Telegram guruhlarida"
     )
   );
 

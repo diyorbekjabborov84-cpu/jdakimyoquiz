@@ -94,11 +94,6 @@ export function buildKursTracksHomePayload(
       },
     ]);
   }
-  if (options?.hasPublicPrivateAccess) {
-    keyboard.push([
-      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
-    ]);
-  }
   if (options?.showStatsButton) {
     keyboard.push([STATS_BUTTON]);
   }
@@ -166,11 +161,6 @@ export function buildKursTrackCategoriesPayload(
   }
   if (hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
-  }
-  if (options?.hasPublicPrivateAccess) {
-    keyboard.push([
-      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
-    ]);
   }
   if (options?.showStatsButton) {
     keyboard.push([STATS_BUTTON]);
@@ -279,11 +269,6 @@ export function buildKursMenuPayload(
   } else if (options?.hasBackToTracks) {
     keyboard.push([{ text: "⬅️ Kurslar ro‘yxati", callback_data: "m:k:home" }]);
   }
-  if (options?.hasPublicPrivateAccess) {
-    keyboard.push([
-      { text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" },
-    ]);
-  }
   if (options?.showStatsButton) {
     keyboard.push([STATS_BUTTON]);
   }
@@ -331,14 +316,11 @@ export function buildKursEntryPayload(
 
   if (settings && enabledTracks.length === 0) {
     const disabledTitle = getKursTrackMeta(safeTracks[0]).title;
-    const inline_keyboard = options?.hasPublicPrivateAccess
-      ? [[{ text: `🧪 Ommaviy testlar (${allQuizzes.length} ta)`, callback_data: "m:a:home" }]]
-      : [];
     return {
       text: greetingPrefix
         ? `${greetingPrefix}\n\n⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`
         : `⏸ «${escapeHtml(disabledTitle)}» bo‘limi testlari hozircha vaqtincha yopiq.`,
-      reply_markup: { inline_keyboard },
+      reply_markup: { inline_keyboard: [] },
     };
   }
 
@@ -584,28 +566,31 @@ export function buildAsosiyMenuPayload(options?: {
   greetingPrefix?: string;
   hasKursAccess?: boolean;
   expiresAt?: string | null;
-}): MenuMessagePayload {
-  const entries = getPublicBolimEntries();
-  const keyboard: Array<Array<{ text: string; callback_data: string }>> = [];
-  for (let i = 0; i < entries.length; i += 2) {
-    const row = entries.slice(i, i + 2).map((entry) => ({
-      text: `${entry.label} (${entry.count})`,
-      callback_data: `m:a:cat:${entry.bolim}:0`,
-    }));
-    keyboard.push(row);
-  }
+}): {
+  text: string;
+  reply_markup: {
+    inline_keyboard: Array<Array<{ text: string; url: string } | { text: string; callback_data: string }>>;
+  };
+} {
+  const keyboard: Array<
+    Array<{ text: string; url: string } | { text: string; callback_data: string }>
+  > = [
+    [{ text: "📢 Test kodlari (@jdaquizkod)", url: "https://t.me/jdaquizkod" }],
+    [{ text: "💬 Umumiy test guruhi (@jdaquiz)", url: "https://t.me/jdaquiz" }],
+  ];
   if (options?.hasKursAccess) {
     keyboard.push([{ text: "⬅️ Kurs testlariga qaytish", callback_data: "m:k:home" }]);
   }
 
   const expiryText = formatExpiryUz(options?.expiresAt);
   const statusLine = expiryText
-    ? `⏳ <i>Shaxsiy ruxsat muddati: ${expiryText} gacha</i>`
-    : `♾ <i>Doimiy shaxsiy ruxsat faol</i>`;
+    ? `⏳ <i>VIP muddati: ${expiryText} gacha</i>`
+    : `♾ <i>Doimiy VIP rejim faol</i>`;
   const bodyText =
-    `🧪 <b>Ommaviy testlar katalogi (${allQuizzes.length} ta)</b>\n` +
+    `🌟 <b>Shaxsiy VIP rejim faol</b>\n` +
     `${statusLine}\n\n` +
-    `Kerakli fan yoki bo‘limni tanlang (istalgan test kodini <code>/quiz_KOD</code> orqali ham ochishingiz mumkin):`;
+    `O‘zingizdagi test kodini shu chatga yuboring — test darhol boshlanadi.\n` +
+    `Kodlarni @jdaquizkod kanalidan olishingiz mumkin.`;
 
   return {
     text: options?.greetingPrefix ? `${options.greetingPrefix}\n\n${bodyText}` : bodyText,

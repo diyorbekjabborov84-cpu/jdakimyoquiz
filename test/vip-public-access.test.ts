@@ -322,7 +322,12 @@ async function runTests() {
   assert.equal((shellBefore as any).reason, "not_participant");
 
   await handleStart(beforeCtx.ctx);
-  assert.ok(beforeCtx.replies.some((r) => r.text.includes("yopiq") || r.text.includes("ishtirokchi")));
+  assert.ok(beforeCtx.replies.some((r) => r.text.includes("@jdaquiz") && r.text.includes("VIP")));
+  const strangerBtns = beforeCtx.replies[0].options.reply_markup.inline_keyboard.flat();
+  assert.ok(strangerBtns.some((b: any) => b.url?.includes("startgroup=true")), "Guruhga qo'shish tugmasi bo'lishi kerak");
+  assert.ok(strangerBtns.some((b: any) => b.url === "https://t.me/jdaquiz"), "@jdaquiz tugmasi bo'lishi kerak");
+  assert.ok(strangerBtns.some((b: any) => b.url === "https://t.me/jdaquizkod"), "@jdaquizkod tugmasi bo'lishi kerak");
+  assert.ok(strangerBtns.some((b: any) => String(b.text || "").includes("VIP olish")), "VIP olish tugmasi bo'lishi kerak");
 
   // 2. Grant VIP access (no course enrollment)
   const granted = await setPublicPrivateAccess(vipUserId, {
@@ -346,18 +351,20 @@ async function runTests() {
   assert.equal(shellVip.shell, "asosiy");
   assert.equal((shellVip as any).hasPublicPrivateAccess, true);
 
-  // 3. /start and /menu show categorized 67-test menu for private VIP
+  // 3. /start and /menu show lightweight code-only VIP card (no 73-test catalog!)
   const startVip = makeMockCtx({ chatId: vipUserId, chatType: "private", userId: vipUserId, text: "/start" });
   await handleStart(startVip.ctx);
-  assert.ok(startVip.replies[0].text.includes(`${allQuizzes.length} ta`));
+  assert.ok(startVip.replies[0].text.includes("Shaxsiy VIP rejim faol"));
+  assert.ok(!startVip.replies[0].text.includes("Ommaviy testlar katalogi"), "73 talik katalog ko'rsatilmasligi kerak");
   const startButtons = startVip.replies[0].options.reply_markup.inline_keyboard.flat();
-  assert.ok(startButtons.some((b: any) => b.callback_data === "m:a:cat:organik:0"));
+  assert.ok(startButtons.some((b: any) => b.url === "https://t.me/jdaquizkod"));
+  assert.ok(startButtons.some((b: any) => b.url === "https://t.me/jdaquiz"));
 
   const menuVip = makeMockCtx({ chatId: vipUserId, chatType: "private", userId: vipUserId, text: "/menu" });
   await handleMenuCommand(menuVip.ctx);
-  assert.ok(menuVip.replies[0].text.includes("Ommaviy testlar katalogi"));
+  assert.ok(menuVip.replies[0].text.includes("Shaxsiy VIP rejim faol"));
 
-  // Category pagination callback renders boshqalar tests including amino_acids
+  // Legacy category pagination callback still works gracefully if clicked from an old message
   const catCb = makeMockCtx({
     chatId: vipUserId,
     chatType: "private",
@@ -387,7 +394,7 @@ async function runTests() {
   // /help renders private VIP help
   const helpVip = makeMockCtx({ chatId: vipUserId, chatType: "private", userId: vipUserId, text: "/help" });
   await handleHelp(helpVip.ctx);
-  assert.ok(helpVip.replies[0].text.includes("Maxsus ruxsat"));
+  assert.ok(helpVip.replies[0].text.includes("(VIP)"));
 
   // 5. Private VIP without course access MUST still be blocked from course lessons!
   const courseAttempt = makeMockCtx({
@@ -407,7 +414,7 @@ async function runTests() {
   const dualStart = makeMockCtx({ chatId: dualUserId, chatType: "private", userId: dualUserId, text: "/start" });
   await handleStart(dualStart.ctx);
   const dualBtns = dualStart.replies[0].options.reply_markup.inline_keyboard.flat();
-  assert.ok(dualBtns.some((b: any) => b.callback_data === "m:a:home"), "Course + VIP should see Ommaviy testlar button");
+  assert.ok(!dualBtns.some((b: any) => b.callback_data === "m:a:home"), "Course + VIP menyuda ortiqcha 73-test katalog tugmasi bo'lmasligi kerak");
 
   // Dual user can launch public quiz directly in private chat
   const dualPublicLaunch = makeMockCtx({

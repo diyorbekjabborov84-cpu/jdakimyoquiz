@@ -225,7 +225,7 @@ async function runMultiQuizTests() {
   await startQuizById(ctxPrivate as any, "kimyo_asoslari");
   assert.strictEqual(ctxPrivate.replies.length, 1);
   assert.ok(
-    ctxPrivate.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    ctxPrivate.replies[0].text.includes("Telegram guruhlarida"),
     "Shaxsiy chatda asosiy quiz bloklanishi va kurs xabari chiqishi kerak"
   );
   assert.ok(
@@ -245,7 +245,7 @@ async function runMultiQuizTests() {
   await startQuizById(ctxPrivate2 as any, "amino_acids");
   assert.strictEqual(ctxPrivate2.replies.length, 1);
   assert.ok(
-    ctxPrivate2.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    ctxPrivate2.replies[0].text.includes("Telegram guruhlarida"),
     "amino_acids ham shaxsiy chatda bloklanishi kerak"
   );
   assert.ok(
@@ -543,7 +543,7 @@ async function runMultiQuizTests() {
   await handleStart(ctxDeepLinkPrivate as any);
   assert.strictEqual(ctxDeepLinkPrivate.replies.length, 1);
   assert.ok(
-    ctxDeepLinkPrivate.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    ctxDeepLinkPrivate.replies[0].text.includes("Telegram guruhlarida"),
     "Shaxsiy deep link oddiy foydalanuvchiga kurs xabarini ko'rsatishi kerak"
   );
 
@@ -625,7 +625,7 @@ async function runMultiQuizTests() {
   await handleQuizByIdCommand(ctxRegexPrivate as any);
   assert.strictEqual(ctxRegexPrivate.replies.length, 1);
   assert.ok(
-    ctxRegexPrivate.replies[0].text.includes("faqat «Kimyo 0 dan» kursi ishtirokchilari uchun ishlaydi"),
+    ctxRegexPrivate.replies[0].text.includes("Telegram guruhlarida"),
     "Shaxsiy chatda /quiz_<ID> rad etilishi kerak"
   );
 
