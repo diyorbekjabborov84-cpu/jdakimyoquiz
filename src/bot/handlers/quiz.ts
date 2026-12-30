@@ -207,7 +207,7 @@ export async function startQuizById(
         const publicQuiz = getQuizById(quizId);
         if (!publicQuiz) {
           await sendFeedback(
-            `❌ Bunday test topilmadi: «${quizId}». /menu orqali barcha testlarni ko‘ring.`
+            `❌ Bunday test topilmadi: «${quizId}». Test kodlarini @jdaquizkod kanalidan tekshiring.`
           );
           return;
         }

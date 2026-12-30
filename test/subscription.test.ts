@@ -174,6 +174,22 @@ async function runSubscriptionTests() {
   assert.ok(flatBtns.some((b: any) => b.url === "https://t.me/jdaquizkod"), "@jdaquizkod tugmasi bo'lishi kerak");
   const adminBtn = flatBtns.find((b: any) => b.url === "https://t.me/diyorbek_jabborov");
   assert.ok(adminBtn && adminBtn.text.includes("VIP olish"), "VIP olish tugmasi bo'lishi kerak");
+
+  // ?startgroup=true guruhda `/start true` yuborganda "Bunday test topilmadi: «true»" xatosi chiqmasligi shart
+  const ctxStartGroupTrue = createMockContext({
+    chatId: -100554433,
+    chatType: "supergroup",
+    userId: regularUserId,
+    text: "/start@jdakimyoquizbot true",
+    match: "true",
+    api,
+  });
+  await handleStart(ctxStartGroupTrue as any);
+  assert.strictEqual(
+    ctxStartGroupTrue.replies.length,
+    0,
+    "?startgroup=true payloadi quizId sifatida qidirilib xato qaytarmasligi shart"
+  );
   console.log("✅ Test 2 muvaffaqiyatli o'tdi.\n");
 
   // ========================================================

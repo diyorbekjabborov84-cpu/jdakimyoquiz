@@ -57,13 +57,21 @@ export async function handleStart(ctx: Context): Promise<void> {
   const payload = rawMatch || (textParts.length > 1 ? textParts[1] : "");
 
   if (payload) {
-    if (/^(?:quiz_|start_)?(?:natijalar|natijalarim|stats|stat|progress)$/i.test(payload)) {
-      await handleMyStatsCommand(ctx, shell);
+    // ?startgroup=true orqali bot guruhga qo'shilganda Telegram `/start true` yuboradi —
+    // buni quizId deb qabul qilmaslik kerak (groupWelcome allaqachon yo'riqnoma yuboradi)
+    if (/^(?:true|new|add)$/i.test(payload)) {
+      if (chatType === "group" || chatType === "supergroup") {
+        return;
+      }
+    } else {
+      if (/^(?:quiz_|start_)?(?:natijalar|natijalarim|stats|stat|progress)$/i.test(payload)) {
+        await handleMyStatsCommand(ctx, shell);
+        return;
+      }
+      const quizId = payload.replace(/^(quiz_|start_)/i, "");
+      await startQuizById(ctx, quizId);
       return;
     }
-    const quizId = payload.replace(/^(quiz_|start_)/i, "");
-    await startQuizById(ctx, quizId);
-    return;
   }
 
   if (shell.shell === "kurs") {

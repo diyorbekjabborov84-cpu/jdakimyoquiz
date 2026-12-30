@@ -1236,7 +1236,7 @@ export async function replyPrivateNotParticipant(
         [
           {
             text: "➕ Botni guruhga qo‘shish",
-            url: "https://t.me/jdakimyoquizbot?startgroup=true&admin=delete_messages",
+            url: "https://t.me/jdakimyoquizbot?startgroup=true",
           },
         ],
         [
